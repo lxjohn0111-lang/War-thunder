@@ -9,6 +9,7 @@ class Input {
     this.pressed = new Set();   // keys pressed this frame
     this.mouse = { dx: 0, dy: 0, left: false, right: false, leftPressed: false, rightPressed: false, wheel: 0, x: 0, y: 0 };
     this.locked = false;
+    this.fallback = false;   // pointer lock refused (e.g. sandboxed frame): use free-cursor aiming
     this.enabled = true;
     this.touch = { active: false, move: { x: 0, y: 0 }, look: { dx: 0, dy: 0 }, fire: false, zoom: false };
     this.canvas = null;
@@ -29,12 +30,12 @@ class Input {
     window.addEventListener('blur', () => { this.keys.clear(); this.mouse.left = this.mouse.right = false; });
     document.addEventListener('mousemove', (e) => {
       this.mouse.x = e.clientX; this.mouse.y = e.clientY;
-      if (this.locked) { this.mouse.dx += e.movementX || 0; this.mouse.dy += e.movementY || 0; }
+      if (this.locked || this.fallback) { this.mouse.dx += e.movementX || 0; this.mouse.dy += e.movementY || 0; }
     });
     canvas.addEventListener('mousedown', (e) => {
       if (e.button === 0) { this.mouse.left = true; this.mouse.leftPressed = true; }
       if (e.button === 2) { this.mouse.right = true; this.mouse.rightPressed = true; }
-      if (this.wantLock && !this.locked) this.lock();
+      if (this.wantLock && !this.locked && !this.fallback) this.lock();
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouse.left = false;
@@ -44,13 +45,16 @@ class Input {
     window.addEventListener('wheel', (e) => { if (this.locked) e.preventDefault(); this.mouse.wheel += Math.sign(e.deltaY); }, { passive: false });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) { this.fallback = false; clearTimeout(this._lockT); }
       if (this.onLockChange) this.onLockChange(this.locked);
     });
-    document.addEventListener('pointerlockerror', () => { this.locked = false; });
+    document.addEventListener('pointerlockerror', () => { this.locked = false; this.fallback = true; });
   }
 
   lock() {
     if (!this.canvas || this.isTouch) return;
+    clearTimeout(this._lockT);
+    this._lockT = setTimeout(() => { if (!this.locked && this.wantLock) this.fallback = true; }, 900);
     try {
       const p = this.canvas.requestPointerLock({ unadjustedMovement: false });
       if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) { /* ignore */ } });

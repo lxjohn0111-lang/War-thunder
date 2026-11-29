@@ -603,7 +603,14 @@ export class Battle {
     const m = input.mouse;
     const tl = input.touch;
     const lookScale = this.camCtl.mode === 'sniper' ? 1 / (c && c.zoomLevels ? c.zoomLevels[Math.min(this.camCtl.zoomIdx, c.zoomLevels.length - 1)] : 2.5) * 1.4 : 1;
-    if (this.camCtl.mode !== 'intro') this.camCtl.look2(m.dx + tl.look.dx, m.dy + tl.look.dy, lookScale);
+    // free-cursor fallback: keep turning while the cursor rests near a screen edge
+    let edx = 0, edy = 0;
+    if (input.fallback && !input.locked && !input.isTouch) {
+      const ex = (m.x / this.app.width - 0.5) * 2, ey = (m.y / this.app.height - 0.5) * 2;
+      const edge = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.75) / 0.25;
+      edx = edge(ex) * 1100 * dt; edy = edge(ey) * 500 * dt;
+    }
+    if (this.camCtl.mode !== 'intro') this.camCtl.look2(m.dx + tl.look.dx + edx, m.dy + tl.look.dy + edy, lookScale);
     else if (Math.abs(m.dx) + Math.abs(m.dy) > 40) this.camCtl.mode = 'third';
     if (!c || !c.alive) return;
 
@@ -616,7 +623,7 @@ export class Battle {
     c.input.brake = input.down('Space');
     if (this.mode.lockPlayer) { c.input.throttle = 0; c.input.steer = 0; }
     // ---------------- weapons
-    const fireHeld = (m.left && input.locked) || tl.fire || (input.isTouch && tl.fire);
+    const fireHeld = ((m.left || m.leftPressed) && (input.locked || input.fallback)) || tl.fire || (input.isTouch && tl.fire);
     c.input.fire = fireHeld && !this.artyAiming && !this.mode.noFire;
     // ammo select
     for (let i = 0; i < 4; i++) if (input.hit('Digit' + (i + 1)) && c.shells[i]) {
@@ -651,7 +658,7 @@ export class Battle {
   handlePlaneInput(p, dt) {
     const m = input.mouse;
     p.desired.copy(this.camCtl.dir(_v));
-    p.input.fire = (m.left && input.locked) || input.touch.fire;
+    p.input.fire = ((m.left || m.leftPressed) && (input.locked || input.fallback)) || input.touch.fire;
     p.input.rocket = m.right || input.down('KeyR');
     p.input.bomb = input.down('Space');
     p.input.throttleUp = input.down('KeyW') || input.touch.move.y > 0.5;

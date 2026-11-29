@@ -49,6 +49,7 @@ class Profile {
     try { raw = SDK.getItem(KEY); } catch (e) { raw = null; }
     let d = null;
     if (raw) { try { d = JSON.parse(raw); } catch (e) { d = null; } }
+    if (typeof window !== 'undefined' && window.__hotProfile && window.__hotProfile.v === 1) d = JSON.parse(JSON.stringify(window.__hotProfile));
     const fresh = freshProfile();
     if (!d || d.v !== 1) d = fresh;
     // merge new defaults

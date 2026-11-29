@@ -309,7 +309,7 @@ class App {
     if (this.fpsT > 0.5) { this.fpsEl.textContent = `${Math.round(this.frames / this.fpsT)} FPS`; this.frames = 0; this.fpsT = 0; }
     if (this.adPause) { input.endFrame(); return; }
     // deploy prompt dismissal on touch / first click
-    if (this.deployPending && (input.locked || (this.isTouch && (input.touch.fire || input.touch.move.x || input.touch.move.y || input.touch.look.dx)))) { this.deployPending = false; this.screens.showDeploy(false); }
+    if (this.deployPending && (input.locked || (input.fallback && input.mouse.leftPressed) || (this.isTouch && (input.touch.fire || input.touch.move.x || input.touch.move.y || input.touch.look.dx)))) { this.deployPending = false; this.screens.showDeploy(false); }
     const r = this.renderer;
     if (this.state === 'battle' && this.battle) {
       if (!this.paused) this.battle.update(dt);
@@ -335,8 +335,14 @@ class App {
 
 const app = new App();
 window.__app = app;
-app.boot().catch((e) => {
-  console.error(e);
-  const t = $('#ldText');
-  if (t) t.textContent = 'Failed to start: ' + e.message;
-});
+// keep the viewer's progress across live updates of the hosted page (Claude artifacts)
+const hot = window.claude && window.claude.hot;
+const start = (data) => {
+  if (data && data.profile) window.__hotProfile = data.profile;
+  app.boot().then(() => { if (hot && hot.snapshot) hot.snapshot(() => ({ profile: profile.data })); }).catch((e) => {
+    console.error(e);
+    const t = $('#ldText');
+    if (t) t.textContent = 'Failed to start: ' + e.message;
+  });
+};
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
