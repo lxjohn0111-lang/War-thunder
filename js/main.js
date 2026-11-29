@@ -83,7 +83,11 @@ class App {
     SDK.on('adStart', () => { this.adPause = true; audio.setMuted(true); });
     SDK.on('adEnd', () => { this.adPause = false; audio.setMuted(!!SDK.settings.muteAudio); });
     SDK.on('settings', (st) => audio.setMuted(!!st.muteAudio));
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'battle' && !this.paused && this.battle && !this.battle.ended) this.pause(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) profile.save(); // flush progress to the CrazyGames data module
+      if (document.hidden && this.state === 'battle' && !this.paused && this.battle && !this.battle.ended) this.pause();
+    });
+    addEventListener('pagehide', () => profile.save());
 
     // first user gesture unlocks audio
     const unlockAudio = () => { audio.init(); audio.setMuted(!!SDK.settings.muteAudio); audio.setVolume(profile.d.settings.vol); audio.setMusicVolume(profile.d.settings.music); if (this.state === 'battle') audio.setMusic('battle'); };

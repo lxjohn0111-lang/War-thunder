@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.zip
 .DS_Store
+
+# keep the CrazyGames upload package
+!crazygames-upload/*.zip
