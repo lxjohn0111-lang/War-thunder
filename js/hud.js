@@ -346,7 +346,7 @@ export class HUD {
       const gm = b.gunMarkerScreen;
       if (gm) { this.els.gunMarker.style.transform = `translate(${gm.x}px, ${gm.y}px)`; this.els.gunMarker.style.opacity = gm.ok ? 1 : 0.25; this.els.gunMarker.classList.toggle('ready', reloadFrac >= 1 && ctl.canFire); }
       const lm = b.leadScreen;
-      if (lm) { this.els.leadMarker.style.display = ''; this.els.leadMarker.style.transform = `translate(${lm.x}px, ${lm.y}px)`; } else this.els.leadMarker.style.display = 'none';
+      if (lm) { this.els.leadMarker.style.display = ''; this.els.leadMarker.textContent = '◇'; this.els.leadMarker.style.transform = `translate(${lm.x}px, ${lm.y}px)`; } else this.els.leadMarker.style.display = 'none';
       this.els.sniperOverlay.classList.toggle('on', b.camCtl.mode === 'sniper');
       if (b.camCtl.mode === 'sniper') this.els.zoomText.textContent = 'x' + (ctl.zoomLevels[Math.min(b.camCtl.zoomIdx, ctl.zoomLevels.length - 1)]);
       this.els.spdN.textContent = Math.round(Math.abs(ctl.speed) * 3.6);
@@ -370,6 +370,11 @@ export class HUD {
       $('.ph-fuel-fill', this.els.planeHud).style.width = clamp(ctl.fuel / ctl.fuelMax * 100, 0, 100) + '%';
       const nose = b.project(_v.copy(ctl.pos).addScaledVector(ctl.forward(new THREE.Vector3()), 300));
       if (nose) { this.els.planeNose.style.display = ''; this.els.planeNose.style.transform = `translate(${nose.x}px, ${nose.y}px)`; } else this.els.planeNose.style.display = 'none';
+      // lock-on marker: the target the plane's aim assist will hit
+      const lock = ctl.assistTarget(0.16, 520, 520);
+      const ls = lock ? b.project(lock) : null;
+      if (ls) { this.els.leadMarker.style.display = ''; this.els.leadMarker.textContent = '◎'; this.els.leadMarker.style.transform = `translate(${ls.x}px, ${ls.y}px)`; }
+      else this.els.leadMarker.style.display = 'none';
       const bi = ctl.bombs > 0 ? ctl.bombImpact() : null;
       const bs = bi ? b.project(bi) : null;
       if (bs) { this.els.bombMark.style.display = ''; this.els.bombMark.style.transform = `translate(${bs.x}px, ${bs.y}px)`; } else this.els.bombMark.style.display = 'none';
@@ -495,7 +500,8 @@ export class HUD {
     const kn = killer ? `<span class="${kc} ${killer.isPlayer ? 'me' : ''}">${killer.name}</span>` : '';
     const e = el('div', 'kf', `${kn} <i>${icon}</i> <span class="${vc} ${victim.isPlayer ? 'me' : ''}">${victim.name}</span> <small>${victim.def.name}</small>`);
     this.els.killfeed.prepend(e);
-    while (this.els.killfeed.children.length > 6) this.els.killfeed.lastChild.remove();
+    const maxKf = document.body.classList.contains('touch') || document.body.classList.contains('short') ? 3 : 6;
+    while (this.els.killfeed.children.length > maxKf) this.els.killfeed.lastChild.remove();
     setTimeout(() => e.classList.add('out'), 7000);
     setTimeout(() => e.remove(), 7600);
   }
@@ -529,6 +535,7 @@ export class HUD {
   showHitcam(on, caption = '', mods = [], kind = '') {
     const f = this.els.hitcamFrame;
     f.classList.toggle('hidden', !on);
+    document.body.classList.toggle('hc-on', on);
     if (!on) return;
     f.className = 'hc-' + kind;
     $('.hc-caption', f).innerHTML = caption;
@@ -536,7 +543,8 @@ export class HUD {
   }
   hitcamRect() {
     const r = this.els.hitcamFrame.getBoundingClientRect();
-    return { x: r.left + 4, y: r.top + 26, w: r.width - 8, h: r.height - 30 - 34 };
+    const k = r.width / 300; // frame may be scaled on small screens
+    return { x: r.left + 4 * k, y: r.top + 26 * k, w: r.width - 8 * k, h: r.height - 64 * k };
   }
 
   setObjective(title, lines) {

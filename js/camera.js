@@ -78,6 +78,18 @@ export class CameraController {
         if (py < gy) py = gy;
         const hit = world.segmentHit(pivot.x, pivot.y, pivot.z, px, py, pz, { step: 2, terrain: true, obstacles: true });
         if (hit && hit.t < 1) { const t = Math.max(0.15, hit.t - 0.08); px = lerp(pivot.x, px, t); py = lerp(pivot.y, py, t) + 0.3; pz = lerp(pivot.z, pz, t); }
+        // never let the camera end up inside a tree crown: slide it in toward the tank
+        const inTree = (x, y, z) => {
+          for (const t of world.treesNear(x, z)) {
+            if (!t.alive) continue;
+            const cy = t.y + (t.bush ? 0.6 : 3.8) * t.s, r = (t.bush ? 1.3 : 2.7) * t.s;
+            if ((x - t.x) ** 2 + (y - cy) ** 2 + (z - t.z) ** 2 < r * r) return true;
+          }
+          return false;
+        };
+        for (let k = 0; k < 16 && inTree(px, py, pz); k++) {
+          px = lerp(px, pivot.x, 0.14); py = lerp(py, pivot.y + 0.6, 0.14); pz = lerp(pz, pivot.z, 0.14);
+        }
         this.pos.set(px, py, pz);
         cam.position.copy(this.pos);
         this.look.copy(this.pos).addScaledVector(d, 50);

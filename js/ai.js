@@ -150,7 +150,7 @@ export class TankAI {
     const lead = this.skill > 0.25 ? (0.55 + this.skill * 0.45) : 0.3;
     const ev = e.vel || _v2.set(0, 0, 0);
     tc.x += ev.x * tof * lead; tc.y += (ev.y || 0) * tof * lead; tc.z += ev.z * tof * lead;
-    const errScale = dist * 0.012 * (e.kind === 'plane' ? 2 : 1);
+    const errScale = dist * 0.012 * (e.kind === 'plane' ? (e.isPlayer ? 3.5 : 2) : 1);
     tc.x += this.errX * errScale; tc.y += this.errY * errScale; tc.z += this.errZ * errScale;
     t.aimPoint.lerp(tc, 1 - Math.exp(-6 * dt));
     // fire decision

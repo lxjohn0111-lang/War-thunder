@@ -120,6 +120,7 @@ export class Battle {
     if (!this.playerSlot) this.playerSlot = this.makeSlot(0, 'You', 99, true);
     const t = this.spawnTank(defId, 0, sp.x, sp.z, sp.yaw ?? 0, {
       player: true, name: 'You', mods: owned ? owned.mods : {}, camo: owned ? owned.camo : 'factory', number: 7, slot: this.playerSlot, allSpecial: this.mode.allSpecial,
+      crewHp: this.mode.playerCrewMul ? (VEHICLES[defId].crewHp || 100) * this.mode.playerCrewMul : undefined,
     });
     t.isPlayer = true;
     this.player = t;
@@ -838,6 +839,25 @@ export class Battle {
         const tof = info.dist / c.muzzleVel;
         const lp = e.center(_v2).addScaledVector(e.vel, tof);
         this.leadScreen = this.project(lp);
+      }
+    }
+    if (!ray.tank) {
+      // aircraft lead marker (anti-air help)
+      const cd = this.camCtl.dir(new THREE.Vector3());
+      let best = null, bestA = 0.14;
+      for (const p of this.planes) {
+        if (!p.alive || p.team === c.team) continue;
+        const to = p.pos.clone().sub(this.camera.position);
+        const d = to.length();
+        if (d > 700) continue;
+        const a = Math.acos(clamp(to.dot(cd) / d, -1, 1));
+        if (a < bestA) { bestA = a; best = p; }
+      }
+      if (best) {
+        const tof = best.pos.distanceTo(c.pos) / c.muzzleVel;
+        this.leadScreen = this.project(best.pos.clone().addScaledVector(best.vel, tof));
+        info.penText = 'AIM AT ◇ TO HIT';
+        info.penColor = 'y';
       }
     }
     this.aimInfo = info;

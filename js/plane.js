@@ -27,17 +27,20 @@ export class Plane {
     this.quat = new THREE.Quaternion();
     const yaw = opts.yaw || 0;
     this.quat.setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ'));
-    this.speed = def.speed;
+    // player planes are tuned to be forgiving: slower, nimbler, tougher, more ordnance
+    this.speedMul = this.isPlayer ? 0.85 : 1;
+    this.turnMul = this.isPlayer ? 1.4 : 1;
+    this.speed = def.speed * this.speedMul;
     this.throttle = 0.8;
-    this.hp = def.hp * (this.isPlayer ? 1.4 : 1);
+    this.hp = def.hp * (this.isPlayer ? 2 : 1);
     this.maxHp = this.hp;
     this.alive = true;
     this.bank = 0;
     this.hitRadius = def.m.wing * 0.38;
-    this.bombs = def.bombs; this.rockets = def.rockets;
+    this.bombs = def.bombs + (this.isPlayer ? 2 : 0); this.rockets = Math.round(def.rockets * (this.isPlayer ? 1.5 : 1));
     this.gunHeat = 0; this.gunTimer = 0; this.bombTimer = 0; this.rocketTimer = 0;
     this.desired = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
-    this.fuel = opts.fuel || 75;
+    this.fuel = opts.fuel || 90;
     this.crashed = false;
     this.fallT = 0;
     this.ai = null;
@@ -62,13 +65,19 @@ export class Plane {
     if (this.input.throttleDown) this.throttle = clamp(this.throttle - dt * 0.6, 0.2, 1.1);
     const fwd = this.forward(_v);
     const climb = fwd.y;
-    const targetSpeed = this.def.speed * (0.6 + this.throttle * 0.5) - climb * 18;
-    this.speed = damp(this.speed, clamp(targetSpeed, this.def.speed * 0.55, this.def.speed * 1.6), 0.8, dt);
+    const vmax = this.def.speed * this.speedMul;
+    const targetSpeed = vmax * (0.6 + this.throttle * 0.5) - climb * 18;
+    this.speed = damp(this.speed, clamp(targetSpeed, vmax * 0.55, vmax * 1.6), 0.8, dt);
     // ---------------- steering toward desired direction
     const d = _v2.copy(this.desired).normalize();
-    // ground avoidance assist
-    const agl = this.pos.y - w.groundAt(this.pos.x + fwd.x * 40, this.pos.z + fwd.z * 40);
-    if (agl < 30 && d.y < 0.15) d.y = Math.max(d.y, (30 - agl) / 60);
+    // ground avoidance assist (looks ahead along the flight path)
+    let agl = Infinity;
+    for (const t of [0.6, 1.4, 2.4]) {
+      const ax = this.pos.x + fwd.x * this.speed * t, az = this.pos.z + fwd.z * this.speed * t;
+      agl = Math.min(agl, this.pos.y + fwd.y * this.speed * t - w.groundAt(ax, az));
+    }
+    const safe = this.isPlayer ? 28 : 30;
+    if (agl < safe && d.y < 0.25) { d.y = Math.max(d.y, (safe - agl) / (this.isPlayer ? 35 : 60)); if (this.isPlayer && agl < 12) this.game.hud.toast('PULL UP! (auto)', 'warn', 0.8); }
     // bounds: steer home
     const lim = 620;
     if (Math.abs(this.pos.x) > lim || Math.abs(this.pos.z) > lim) {
@@ -87,20 +96,29 @@ export class Plane {
     const look = new THREE.Quaternion().setFromRotationMatrix(_m);
     const bankQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -this.bank);
     look.multiply(bankQ);
-    const turn = this.def.turn * (0.6 + clamp(this.speed / this.def.speed, 0.5, 1.2) * 0.4) * dt;
+    const turn = this.def.turn * this.turnMul * (0.6 + clamp(this.speed / (this.def.speed * this.speedMul), 0.5, 1.2) * 0.4) * dt;
     this.quat.rotateTowards(look, turn);
     // ---------------- integrate
     const f = this.forward(_v);
     this.vel.copy(f).multiplyScalar(this.speed);
     this.pos.addScaledVector(this.vel, dt);
     if (this.pos.y > 420) this.pos.y = 420;
-    // ground collision
+    // ground collision (the player's plane is caught by a safety net instead of crashing)
     const gy = w.groundAt(this.pos.x, this.pos.z);
-    if (this.pos.y < gy + 1.2) { this.crash(); return; }
-    // obstacle collision (tall buildings)
-    if (this.pos.y < gy + 15) {
+    if (this.isPlayer) {
+      if (this.pos.y < gy + 6) {
+        this.pos.y = gy + 6;
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0).applyQuaternion(this.quat), -2.4 * dt);
+        this.quat.premultiply(q);
+      }
       const res = w.resolveCircle(this.pos.x, this.pos.z, 2);
-      if (res.hit && res.hit.type === 'building' && this.pos.y < res.hit.y0 + res.hit.h) { this.crash(); return; }
+      if (res.hit && res.hit.type === 'building' && this.pos.y < res.hit.y0 + res.hit.h + 4) this.pos.y = res.hit.y0 + res.hit.h + 4;
+    } else {
+      if (this.pos.y < gy + 1.2) { this.crash(); return; }
+      if (this.pos.y < gy + 15) {
+        const res = w.resolveCircle(this.pos.x, this.pos.z, 2);
+        if (res.hit && res.hit.type === 'building' && this.pos.y < res.hit.y0 + res.hit.h) { this.crash(); return; }
+      }
     }
     // ---------------- weapons
     this.gunTimer -= dt; this.bombTimer -= dt; this.rocketTimer -= dt;
@@ -120,14 +138,33 @@ export class Plane {
     if (this.isPlayer) audio.setPlane(this.throttle, this.speed);
   }
 
+  // aim assist: the enemy nearest the nose (within a cone) and its lead point
+  assistTarget(cone, range, speed) {
+    if (!this.isPlayer) return null;
+    const f = this.forward(new THREE.Vector3());
+    let best = null, bestA = cone;
+    const consider = (pos, vel) => {
+      const to = pos.clone().sub(this.pos);
+      const d = to.length();
+      if (d > range || d < 8) return;
+      const a = Math.acos(clamp(to.dot(f) / d, -1, 1));
+      if (a < bestA) { bestA = a; best = { pos, vel, d }; }
+    };
+    for (const t of this.game.tanks) if (t.alive && !t.removed && t.team !== this.team) consider(t.center(new THREE.Vector3()), t.vel);
+    for (const p of this.game.planes) if (p.alive && p.team !== this.team) consider(p.pos.clone(), p.vel);
+    if (!best) return null;
+    return best.pos.clone().addScaledVector(best.vel || new THREE.Vector3(), best.d / speed);
+  }
   fireGuns() {
     this.gunTimer = 1 / this.def.guns.rof;
-    const f = this.forward(new THREE.Vector3());
+    let f = this.forward(new THREE.Vector3());
     const r = new THREE.Vector3(1, 0, 0).applyQuaternion(this.quat);
     const side = (this.gunSide = -(this.gunSide || 1));
     const origin = this.pos.clone().addScaledVector(r, side * this.def.m.wing * 0.25).addScaledVector(f, 1.5);
     const sp = 520;
-    const spread = 0.008;
+    const aim = this.assistTarget(0.16, 520, sp);
+    if (aim) f = aim.sub(origin).normalize().lerp(f, 0.25).normalize();
+    const spread = aim ? 0.004 : 0.008;
     this.game.ballistics.spawn({
       x: origin.x, y: origin.y, z: origin.z,
       vx: f.x * sp + this.vel.x + rand(-1, 1) * sp * spread, vy: f.y * sp + this.vel.y + rand(-1, 1) * sp * spread, vz: f.z * sp + this.vel.z + rand(-1, 1) * sp * spread,
@@ -140,9 +177,27 @@ export class Plane {
   dropBomb() {
     this.bombs--;
     this.bombTimer = 0.35;
+    // bomb assist: nudge the drop so it lands on a target near the predicted impact
+    let vx = this.vel.x, vz = this.vel.z;
+    if (this.isPlayer) {
+      const imp = this.bombImpact();
+      if (imp) {
+        let best = null, bd = 30;
+        for (const t of this.game.tanks) {
+          if (!t.alive || t.removed || t.team === this.team) continue;
+          const d = Math.hypot(t.pos.x - imp.x, t.pos.z - imp.z);
+          if (d < bd) { bd = d; best = t; }
+        }
+        if (best) {
+          const fall = Math.max(0.5, Math.sqrt(2 * Math.max(1, this.pos.y - imp.y) / (9.81 * 1.2)));
+          vx += (best.pos.x + best.vel.x * fall - imp.x) / fall;
+          vz += (best.pos.z + best.vel.z * fall - imp.z) / fall;
+        }
+      }
+    }
     const s = this.game.ballistics.spawn({
       x: this.pos.x, y: this.pos.y - 1.2, z: this.pos.z,
-      vx: this.vel.x, vy: this.vel.y - 2, vz: this.vel.z,
+      vx, vy: this.vel.y - 2, vz,
       owner: this, team: this.team, type: 'BOMB', st: SHELLS.BOMB, shell: { pen: 60, vel: 0 }, caliber: 250, bombSize: this.def.bombSize, kind: 'bomb',
     });
     const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.28 * this.def.bombSize, 1.1 * this.def.bombSize, 4, 8), toon(0x3b3a36));
@@ -160,6 +215,8 @@ export class Plane {
     const side = (this.rocketSide = -(this.rocketSide || 1));
     const origin = this.pos.clone().addScaledVector(r, side * this.def.m.wing * 0.3).addScaledVector(f, 0.5).add(new THREE.Vector3(0, -0.5, 0));
     const sp = 240;
+    const aim = this.assistTarget(0.22, 600, sp);
+    if (aim) f.copy(aim.sub(origin).normalize());
     this.game.ballistics.spawn({
       x: origin.x, y: origin.y, z: origin.z,
       vx: f.x * sp + this.vel.x * 0.6, vy: f.y * sp + this.vel.y * 0.6, vz: f.z * sp + this.vel.z * 0.6,

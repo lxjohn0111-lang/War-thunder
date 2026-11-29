@@ -114,7 +114,36 @@ class App {
 
   nation() { return profile.d.nation; }
 
+  // UI scale: --s for the battle HUD, --ms (CSS zoom) for menus so they always fit
+  updateUIScale() {
+    const W = innerWidth, H = innerHeight;
+    const portrait = H > W * 1.1;
+    const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+    const s = (W >= 1150 && H >= 700) ? 1 : cl(Math.min(W / 1280, H / 720) * 1.08, 0.6, 1);
+    const ms = portrait ? cl(W / 560, 0.62, 1) : cl(Math.min(W / 1200, H / 560), 0.7, 1);
+    const r = document.documentElement.style;
+    r.setProperty('--s', s.toFixed(3));
+    r.setProperty('--ms', ms.toFixed(3));
+    const b = document.body.classList;
+    b.toggle('portrait', portrait);
+    b.toggle('vshort', H / ms < 640);
+    b.toggle('vnarrow', W / ms < 1300);
+    b.toggle('short', H < 520);
+    this.updateRotateHint();
+  }
+  updateRotateHint() {
+    const show = this.isTouch && this.state === 'battle' && innerHeight > innerWidth * 1.1 && !this.rotateDismissed;
+    let h = $('#rotateHint');
+    if (!show) { if (h) h.remove(); return; }
+    if (h) return;
+    h = el('div', 'rotate-hint', '<div class="rh-icon">📱</div><b>Turn your phone sideways</b><small>Iron Rumble plays best in landscape</small><button class="btn small">PLAY ANYWAY</button>');
+    h.id = 'rotateHint';
+    document.body.appendChild(h);
+    h.querySelector('button').addEventListener('click', () => { this.rotateDismissed = true; h.remove(); });
+  }
+
   resize() {
+    this.updateUIScale();
     this.width = innerWidth; this.height = innerHeight;
     const dprCap = this.quality === 'high' ? 1.5 : this.quality === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap));
@@ -144,6 +173,7 @@ class App {
     try { this.renderer.compile(this.battle.scene, this.camera); } catch (e) { /* ignore */ }
     this.state = 'battle';
     this.paused = false;
+    this.updateRotateHint();
     this.hud.show(true);
     input.wantLock = !this.isTouch;
     if (this.isTouch) input.showTouch(true);
@@ -193,6 +223,7 @@ class App {
     if (this.isTouch) input.showTouch(false);
     this.screens.showDeploy(false);
     this.state = 'results';
+    this.updateRotateHint();
     this.screens.showResults(res, () => this.toHangar());
   }
 
@@ -212,6 +243,7 @@ class App {
     this.hud.show(false);
     if (!this.hangar) this.hangar = new Hangar(this);
     this.state = 'hangar';
+    this.updateRotateHint();
     this.hangar.show();
   }
 

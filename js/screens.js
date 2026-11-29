@@ -101,7 +101,7 @@ export class Screens {
       ['1 2 3', 'Select shell type'], ['F', 'Repair / extinguish'], ['G', 'Smoke screen'], ['Q', 'Artillery strike'], ['E', 'Air strike (fly a plane)'], ['C (hold)', 'Free look'],
       ['Space', 'Brake / drop bombs (plane)'], ['Tab', 'Scoreboard'], ['H', 'Horn!'], ['J', 'Leave plane'], ['Esc', 'Pause'],
     ];
-    const m = this.modal(`<h2>CONTROLS</h2><table class="stat-table">${rows.map(([k, v]) => `<tr><td><span class="k">${k}</span></td><td style="text-align:left;color:var(--text);font-family:var(--body)">${v}</td></tr>`).join('')}</table><div class="row" style="margin-top:12px"><button class="btn gold" id="ctOk">GOT IT</button></div>`);
+    const m = this.modal(`<h2>CONTROLS</h2><div class="ctl-grid">${rows.map(([k, v]) => `<div class="ctl"><span class="k">${k}</span><span>${v}</span></div>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn gold" id="ctOk">GOT IT</button></div>`);
     $('#ctOk', m).addEventListener('click', () => m.remove());
   }
 
@@ -143,37 +143,40 @@ export class Screens {
     const st = res.stats;
     const medals = Object.entries(st.medals).map(([id, n]) => `<span class="rm">${MEDALS[id].icon} ${MEDALS[id].name}${n > 1 ? ' ×' + n : ''}</span>`).join('');
     const stars = op ? `<div class="res-stars">${[1, 2, 3].map((i) => `<span class="${i <= res.stars ? 'on' : ''}" style="animation-delay:${0.4 + i * 0.25}s">★</span>`).join('')}</div>` : '';
-    const opNote = op && res.firstClear ? `<div class="lvlup" style="color:var(--gold)">FIRST CLEAR BONUS: +${fmtNum(op.reward.cr)} CR · +${fmtNum(op.reward.rp)} RP${op.reward.unlock ? ' · ' + VEHICLES[op.reward.unlock].name.toUpperCase() + ' UNLOCKED!' : ''}</div>` : '';
+    const opNote = op && res.firstClear ? `<div class="lvlup note-gold">FIRST CLEAR: +${fmtNum(op.reward.cr)} CR · +${fmtNum(op.reward.rp)} RP${op.reward.unlock ? ' · ' + VEHICLES[op.reward.unlock].name.toUpperCase() + ' UNLOCKED!' : ''}</div>` : '';
     const next = profile.nextResearch(this.app.nation());
-    const nextHtml = next ? `<div class="res-next"><b>Next research:</b> ${next.name} <small style="color:var(--dim)">(${TYPE_INFO[next.type].name}, Rank ${RANK_ROMAN[next.rank]})</small><div class="bar"><div id="resNextBar"></div></div><small style="color:var(--dim)" id="resNextTxt"></small></div>` : '';
+    const nextHtml = next ? `<div class="res-next"><b>Next:</b> ${next.name} <small>(${TYPE_INFO[next.type].name}, Rank ${RANK_ROMAN[next.rank]})</small><div class="bar"><div id="resNextBar"></div></div><small id="resNextTxt"></small></div>` : '';
     const ups = res.levelUps || [];
     const o = this.overlay(`
-      <div class="res-banner ${res.win ? 'win' : 'lose'}">${res.left ? 'RETREAT' : res.win ? 'VICTORY!' : 'DEFEAT'}</div>
-      <div class="res-reason">${op ? op.name + ' · ' : ''}${res.map} · ${res.reason || ''}</div>
-      ${stars}
-      <div class="res-grid">
-        <div class="res-stat"><b>${st.kills}</b><small>Kills</small></div>
-        <div class="res-stat"><b>${st.assists}</b><small>Assists</small></div>
-        <div class="res-stat"><b>${st.caps}</b><small>Captures</small></div>
-        <div class="res-stat"><b>${st.score}</b><small>Score</small></div>
-        <div class="res-stat"><b>${st.hits}</b><small>Hits</small></div>
-        <div class="res-stat"><b>${st.crits}</b><small>Critical hits</small></div>
-        <div class="res-stat"><b>${st.planeKills}</b><small>Aircraft downed</small></div>
-        <div class="res-stat"><b>${res.waves ? res.waves : st.bounces}</b><small>${res.waves ? 'Waves' : 'Shells bounced'}</small></div>
-      </div>
-      ${medals ? `<div class="res-medals">${medals}</div>` : ''}
-      <div class="res-rewards">
-        <div class="reward cr"><b id="rwCr">0</b><small>Credits</small></div>
-        <div class="reward rp"><b id="rwRp">0</b><small>Research${res.booster ? ' (x2 boost)' : ''}</small></div>
-        <div class="reward xp"><b id="rwXp">0</b><small>Commander XP</small></div>
-      </div>
-      ${opNote}
-      ${res.crateEarned ? '<div class="lvlup" style="color:#ffb86b">📦 +1 SUPPLY CRATE! Open it in the hangar</div>' : ''}
-      ${ups.map((u) => `<div class="lvlup">⭐ LEVEL ${u.level}! +${fmtNum(u.cr)} CR · +${fmtNum(u.rp)} RP${u.crate ? ' · +1 CRATE' : ''}</div>`).join('')}
-      ${nextHtml}
-      <div class="row" style="margin-top:12px">
-        <button class="btn gold ad" id="rsDouble">DOUBLE REWARDS</button>
-        <button class="btn green" id="rsCont">CONTINUE ▶</button>
+      <div class="res-cols">
+        <div class="res-left">
+          <div class="res-banner ${res.win ? 'win' : 'lose'}">${res.left ? 'RETREAT' : res.win ? 'VICTORY!' : 'DEFEAT'}</div>
+          <div class="res-reason">${op ? op.name + ' · ' : ''}${res.map} · ${res.reason || ''}</div>
+          ${stars}
+          <div class="res-grid">
+            <div class="res-stat"><b>${st.kills}</b><small>Kills</small></div>
+            <div class="res-stat"><b>${st.assists}</b><small>Assists</small></div>
+            <div class="res-stat"><b>${st.caps}</b><small>Captures</small></div>
+            <div class="res-stat"><b>${st.score}</b><small>Score</small></div>
+          </div>
+          <div class="res-mini">🎯 ${st.hits} hits · 💥 ${st.crits} crits · ✈ ${st.planeKills} aircraft · ${res.waves ? `🌊 ${res.waves} waves` : `🛡 ${st.bounces} bounced`}</div>
+          ${medals ? `<div class="res-medals">${medals}</div>` : ''}
+        </div>
+        <div class="res-right">
+          <div class="res-rewards">
+            <div class="reward cr"><b id="rwCr">0</b><small>Credits</small></div>
+            <div class="reward rp"><b id="rwRp">0</b><small>Research${res.booster ? ' x2' : ''}</small></div>
+            <div class="reward xp"><b id="rwXp">0</b><small>XP</small></div>
+          </div>
+          ${opNote}
+          ${res.crateEarned ? '<div class="lvlup note-crate">📦 +1 SUPPLY CRATE!</div>' : ''}
+          ${ups.map((u) => `<div class="lvlup">⭐ LEVEL ${u.level}! +${fmtNum(u.cr)} CR · +${fmtNum(u.rp)} RP${u.crate ? ' · +📦' : ''}</div>`).join('')}
+          ${nextHtml}
+          <div class="row res-btns">
+            <button class="btn gold ad" id="rsDouble">DOUBLE REWARDS</button>
+            <button class="btn green" id="rsCont">CONTINUE ▶</button>
+          </div>
+        </div>
       </div>`, 'results');
     // count up
     const count = (id, to, dur = 1200) => {

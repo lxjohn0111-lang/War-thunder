@@ -85,7 +85,8 @@ export class Ballistics {
         const qx = ax + dx * tt - cx, qy = ay + dy * tt - cy, qz = az + dz * tt - cz;
         const d2 = qx * qx + qy * qy + qz * qz;
         const hitR = p.hitRadius;
-        const prox = s.type === 'HEI' ? 5.5 : (s.type === 'HE' && s.owner && s.owner.def && s.owner.def.type !== 'plane') ? 4 : 0;
+        const mine = s.owner && s.owner.isPlayer;
+        const prox = s.type === 'HEI' ? (mine ? 9 : 5.5) : (s.type === 'HE' && s.owner && s.owner.def && s.owner.def.type !== 'plane') ? (mine ? 7 : 4) : 0;
         if (d2 < hitR * hitR || (prox && d2 < prox * prox)) {
           if (!best || tt < best.t) best = { t: tt, plane: p, prox: d2 >= hitR * hitR };
         }
@@ -248,6 +249,11 @@ export class Ballistics {
         this.applySpall(tank, c, D, st.spall + 4, 70, 30 * caliberF, shooter, report);
         report.path.push([local.clone(), c.clone()]);
         effects.explosion(worldPoint, 0.7 * Math.sqrt(caliberF) * big, { dirt: false, scorch: false });
+      } else if (s.type === 'MG' && s.owner && s.owner.kind === 'plane') {
+        // aircraft cannon strafing: small burst of damage around the impact point
+        const gdmg = s.owner.def.guns.dmg * (s.owner.isPlayer ? 1.6 : 1);
+        this.applyBlast(tank, local.clone().addScaledVector(D, 0.4), 1.3, gdmg, shooter, report);
+        report.path.push([local.clone(), local.clone().addScaledVector(D, 0.8)]);
       } else if (s.type === 'APHE') {
         const fuse = local.clone().addScaledVector(D, st.fuse);
         this.applyPath(tank, local, D, st.fuse, 0.32, st.dmg * caliberF, shooter, report);
@@ -516,6 +522,7 @@ export class Ballistics {
     const game = this.game;
     let dmg = s.type === 'HEI' ? (prox ? 22 : 38) : s.type === 'MG' ? 10 : s.type === 'HE' ? (prox ? 60 : 140) : 120;
     if (s.owner && s.owner.kind === 'plane') dmg = s.owner.def.guns.dmg;
+    if (plane.isPlayer) dmg *= 0.4; // the player's strike plane is deliberately tough
     game.effects.puff(p.x, p.y, p.z, { additive: true, cell: 2, life: 0.15, s0: prox ? 3 : 2, s1: 1, c0: [1, 0.8, 0.4], a0: 1, a1: 0 });
     game.effects.puff(p.x, p.y, p.z, { cell: 1, life: 1, s0: 1.2, s1: 3, c0: [0.25, 0.24, 0.23], a0: 0.8, a1: 0 });
     plane.damage(dmg, s.owner && s.owner.kind ? s.owner : null);

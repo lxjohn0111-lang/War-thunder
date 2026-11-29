@@ -139,6 +139,9 @@ class TutorialMode extends Mode {
     this.lookAcc = 0;
     this.botRespawn = false;
     this.br = 1;
+    this.capSpeed = 2.5;
+    this.playerCrewMul = 2;
+    this.penHits = 0;
   }
   skill() { return 0.15; }
   playerSpawn() { return { x: -6, z: -205, yaw: 0 }; }
@@ -161,6 +164,13 @@ class TutorialMode extends Mode {
     this.b.waypoint = { x, y: y + 3, z, label: 'GO HERE' };
   }
   onStart() { this.next(); }
+  ahead(dist, side = 0) {
+    const p = this.b.player.pos, cy = this.b.camCtl.yaw;
+    let x = p.x + Math.sin(cy) * dist + Math.cos(cy) * side, z = p.z + Math.cos(cy) * dist - Math.sin(cy) * side;
+    const w = this.b.world;
+    for (let k = 0; k < 12 && w.resolveCircle(x, z, 4).hit; k++) { x += 5; }
+    return { x, z };
+  }
   steps() {
     const tk = this.b.player;
     const he = tk ? tk.shells.findIndex((s) => s.type === 'HE') + 1 : 2;
@@ -170,12 +180,12 @@ class TutorialMode extends Mode {
       { title: 'DRIVE', text: 'Drive to the <b>yellow beacon</b>.', keys: touch ? ['LEFT STICK'] : ['W', 'A', 'S', 'D'] },
       { title: 'OPEN FIRE', text: 'Aim at the old target tank and <b>fire!</b><br>The ring around the crosshair shows your reload.', keys: touch ? ['FIRE'] : ['LEFT CLICK'] },
       { title: 'GUNNER SIGHT', text: 'Use the <b>gunner sight</b> for long shots. Scroll to zoom.', keys: touch ? ['🔭'] : ['RIGHT CLICK', 'SHIFT'] },
-      { title: 'ARMOUR & WEAK SPOTS', text: 'That tank\'s front is too thick: the crosshair turns <span style="color:#ff4a3d">RED</span>.<br>Hit its <b>side</b> where the crosshair turns <span style="color:#5dff7a">GREEN</span>!', keys: [] },
+      { title: 'ARMOUR & WEAK SPOTS', text: 'Armour is thick at the front (<span style="color:#ff4a3d">red</span> crosshair) and thin on the sides (<span style="color:#5dff7a">green</span>).<br>Shoot this tank in its long <b>side</b>!', keys: [] },
       { title: 'HIGH-EXPLOSIVE', text: `Press <b>${he}</b> to load <b>HE</b>. It wrecks trucks and light armour. Destroy both trucks!`, keys: [String(he)] },
       { title: 'REPAIRS', text: 'Boom! A mine broke your track.<br>Press <b>F</b> to repair (you can\'t move while repairing).', keys: touch ? ['🔧'] : ['F'] },
       { title: 'CAPTURE THE ZONE', text: 'Zones win battles. Drive into <b>zone B</b> and hold it.', keys: [] },
       { title: 'CALL ARTILLERY', text: 'You earned <b>Strike Points</b>! Press <b>Q</b>, aim at the enemy guns and <b>left click</b>.', keys: touch ? ['💣', 'FIRE'] : ['Q', 'LEFT CLICK'] },
-      { title: 'FINAL EXAM', text: 'An enemy platoon is coming! Destroy all of them. <br><small>Tip: press <b>E</b> for an air strike if you have enough SP.</small>', keys: [] },
+      { title: 'FINAL EXAM', text: 'Three light tanks are rolling in. Destroy them!<br><small>Optional: press <b>E</b> to fly a strike plane. It steers itself where you look and won\'t crash.</small>', keys: [] },
     ];
   }
   next() {
@@ -192,20 +202,25 @@ class TutorialMode extends Mode {
     if (i === 1) this.setBeacon(-8, -160);
     if (i === 2) {
       this.setBeacon(null);
-      this.dummy = b.spawnTank('v_sprocket', 1, -2, -95, Math.PI * 0.5, { passive: true, name: 'Target Dummy', crewHp: 30, target: true, skill: 0 });
+      const a = this.ahead(55);
+      this.dummy = b.spawnTank('v_sprocket', 1, a.x, a.z, b.camCtl.yaw + Math.PI / 2, { passive: true, name: 'Target Dummy', crewHp: 30, target: true, skill: 0 });
       this.dummy.ai.passive = true; this.dummy.noGun = true;
       this.dummy.shells = [];
     }
     if (i === 4) {
-      const t = b.spawnTank('v_warden', 1, 28, -78, 0, { passive: true, name: 'Armoured Target', crewHp: 55, target: true, skill: 0 });
-      // face the player
-      t.yaw = Math.atan2(tk.pos.x - t.pos.x, tk.pos.z - t.pos.z) + 0.95;
+      const a = this.ahead(50, 6);
+      const t = b.spawnTank('v_warden', 1, a.x, a.z, 0, { passive: true, name: 'Armoured Target', crewHp: 32, target: true, skill: 0 });
+      // mostly broadside: the long side is easy to hit, the front still shows red
+      t.yaw = Math.atan2(tk.pos.x - t.pos.x, tk.pos.z - t.pos.z) + 1.2;
+      this.penHits = 0; this.bounced = 0; this.armorT = 0;
       t.shells = []; t.ai.passive = true;
       this.armored = t;
     }
     if (i === 5) {
-      const path = [{ x: -70, z: -60 }, { x: 70, z: -55 }];
-      this.trucks = [0, 1].map((k) => b.spawnTank('n_truck', 1, -60 - k * 16, -60, Math.PI / 2, { name: 'Truck', target: true, scripted: { path: path.map((p) => ({ ...p })), idx: 1, speed: 0.35, loop: false, onEnd: (t) => { t.ai.scripted.path.reverse(); t.ai.scripted.idx = 0; } } }));
+      const c = this.ahead(55), cy = b.camCtl.yaw;
+      const sx = Math.cos(cy), sz = -Math.sin(cy);
+      const path = [{ x: c.x - sx * 45, z: c.z - sz * 45 }, { x: c.x + sx * 45, z: c.z + sz * 45 }];
+      this.trucks = [0, 1].map((k) => b.spawnTank('n_truck', 1, path[0].x - sx * k * 14, path[0].z - sz * k * 14, Math.atan2(sx, sz), { name: 'Truck', target: true, scripted: { path: path.map((p) => ({ ...p })), idx: 1, speed: 0.3, loop: false, onEnd: (t) => { t.ai.scripted.path.reverse(); t.ai.scripted.idx = 0; } }, crewHp: 50 }));
     }
     if (i === 6) {
       tk.modules.trackL.hp = 0;
@@ -224,9 +239,11 @@ class TutorialMode extends Mode {
       this.artyUsed = false;
     }
     if (i === 9) {
-      this.enemies = [0, 1, 2].map((k) => b.spawnBot(1, pick(['s_dingo', 'f_pup', 'v_sprocket']), 3 + k, { skill: 0.12, lives: 0 }));
+      const z = this.zone;
+      this.enemies = [0, 1, 2].map((k) => b.spawnBot(1, pick(['s_dingo', 'f_pup', 'v_sprocket']), 0, { pos: { x: z.x - 25 + k * 25, z: z.z + 120, yaw: Math.PI }, skill: 0.08, lives: 0, crewHp: 55 }));
       this.allies = [0, 1].map((k) => b.spawnBot(0, pick(['v_badger', 's_dingo']), 2 + k * 3, { skill: 0.35, lives: 0 }));
       b.sp = Math.max(b.sp, 330);
+      for (const e of this.enemies) { e.spotted = true; e.spottedT = 5; }
       b.hud.announce('ENEMY PLATOON INBOUND', 'Destroy all 3 tanks!', '#ffd34d');
     }
   }
@@ -235,6 +252,15 @@ class TutorialMode extends Mode {
     return { x: t.pos.x, z: t.pos.z };
   }
   onArty() { this.artyUsed = true; this.artyT = 6; }
+  turnSide() {
+    const t = this.armored, p = this.b.player;
+    if (t && t.alive) t.yaw = Math.atan2(p.pos.x - t.pos.x, p.pos.z - t.pos.z) + Math.PI / 2;
+  }
+  onPlayerHit(r) {
+    if (this.step !== 4 || r.target !== this.armored) return;
+    if (r.type === 'pen') this.penHits++;
+    else if (r.type === 'ricochet' || r.type === 'nonpen') { this.bounced++; this.turnSide(); this.b.hud.toast('It turned its side to you. Try again!', 'info', 2.5); }
+  }
   update(dt) {
     const b = this.b, tk = b.player;
     if (b.ended || this.step < 0 || !tk) return;
@@ -249,7 +275,14 @@ class TutorialMode extends Mode {
       if (d < 9) this.next();
     } else if (i === 2) { if (!this.dummy.alive) this.delayNext(1.5); }
     else if (i === 3) { if (b.camCtl.mode === 'sniper') { this.sniperT = (this.sniperT || 0) + dt; if (this.sniperT > 1.5) this.next(); } }
-    else if (i === 4) { if (!this.armored.alive) this.delayNext(1.5); }
+    else if (i === 4) {
+      const t = this.armored;
+      this.armorT += dt;
+      if (t.alive && (this.penHits >= 2 || (this.penHits >= 1 && this.armorT > 12))) t.destroy(tk, 'crew');
+      if (t.alive && this.armorT > 20 && !this.helped) { this.helped = true; this.turnSide(); b.hud.toast('Tip: aim at the middle of its long side', 'info', 4); }
+      b.hud.setTutorialProgress(this.penHits ? `${this.penHits} penetrating hit${this.penHits > 1 ? 's' : ''}!` : this.bounced ? 'Bounced! Aim for the side' : '');
+      if (!t.alive) this.delayNext(1.5);
+    }
     else if (i === 5) { const left = this.trucks.filter((t) => t.alive).length; b.hud.setTutorialProgress(`${2 - left}/2 trucks`); if (left === 0) this.delayNext(1.2); }
     else if (i === 6) { if ((tk.repairsDone || 0) > this.repairBase) this.delayNext(0.8); }
     else if (i === 7) { b.hud.setTutorialProgress(`${Math.max(0, Math.round(this.zone.progress))}%`); if (this.zone.owner === 0) this.delayNext(1.5); }
@@ -505,7 +538,7 @@ class FlakMode extends Mode {
   onStart() { this.b.hud.announce('FLAK ALLEY', 'Shoot down the bombers before they hit the base!', '#ffd34d'); }
   aiObjective(t) { return t.team === 1 ? { x: this.base.x + rand(-20, 20), z: this.base.z + 30 } : { x: t.pos.x, z: t.pos.z }; }
   onPlaneDown(p, src) { if (p.team === 1) this.down++; this.refreshObjective(); }
-  objectiveLines() { return [{ text: `Bombers shot down: ${this.down}/${this.op.planes} (need 8)`, done: this.down >= 8 }, { text: `Bombs on base: ${this.baseHits}` }]; }
+  objectiveLines() { return [{ text: `Bombers shot down: ${this.down}/${this.op.planes} (need ${this.op.need})`, done: this.down >= this.op.need }, { text: `Bombs on base: ${this.baseHits}` }]; }
   update(dt) {
     const b = this.b;
     if (b.ended || b.state === 'intro') return;
@@ -529,11 +562,11 @@ class FlakMode extends Mode {
       if (p._bombs0 !== undefined && p.bombs < p._bombs0) { const d = Math.hypot(p.pos.x - this.base.x, p.pos.z - this.base.z); if (d < 90) this.baseHits += p._bombs0 - p.bombs; p._bombs0 = p.bombs; this.refreshObjective(); }
       if (p.exited && !p._counted) { p._counted = true; this.escaped++; }
     }
-    if (this.escaped > this.op.planes - 8) return b.endBattle(1, 'Too many bombers got through');
-    if (this.down >= this.op.planes || (this.spawned >= this.op.planes && this.down + this.escaped >= this.op.planes)) return b.endBattle(this.down >= 8 ? 0 : 1, this.down >= 8 ? 'The skies are clear!' : 'Too many bombers got through');
+    if (this.escaped > this.op.planes - this.op.need) return b.endBattle(1, 'Too many bombers got through');
+    if (this.down >= this.op.planes || (this.spawned >= this.op.planes && this.down + this.escaped >= this.op.planes)) return b.endBattle(this.down >= this.op.need ? 0 : 1, this.down >= this.op.need ? 'The skies are clear!' : 'Too many bombers got through');
     if (this.playerOut()) return b.endBattle(1, 'Your AA guns were destroyed');
   }
-  stars(res) { let s = 1; if (this.down >= 10) s++; if (this.baseHits === 0) s++; return s; }
+  stars(res) { let s = 1; if (this.down >= 9) s++; if (this.baseHits === 0) s++; return s; }
 }
 
 // ============================================================= AIR STRIKE
@@ -541,7 +574,7 @@ class AirstrikeMode extends Mode {
   constructor(b, cfg, op) {
     super(b, cfg, op);
     this.noPlayerTank = true; this.noAbilities = true; this.noEnemySupport = true; this.botRespawn = false;
-    this.timeLimit = 240; this.lives = 3; this.lost = 0; this.destroyed = 0;
+    this.timeLimit = 300; this.lives = 4; this.lost = 0; this.destroyed = 0;
   }
   setup() {
     const b = this.b, P = b.world.points;
@@ -554,7 +587,7 @@ class AirstrikeMode extends Mode {
     const road = b.world.roads[0].map(([x, z]) => ({ x, z })).reverse();
     for (let i = 0; i < 4; i++) add('n_truck', road[1].x, road[1].z + 20 + i * 18, Math.PI, { scripted: { path: road.map((p) => ({ ...p })), idx: 2, speed: 0.4, loop: true } });
     const aa = { verdan: 's_cobra', sandor: 'f_blizzard', frost: 'v_mule' }[this.cfg.nation];
-    add(aa, P[1].x + 25, P[1].z + 30, Math.PI); add(aa, P[0].x - 20, P[0].z - 10, Math.PI);
+    add(aa, P[1].x + 25, P[1].z + 30, Math.PI);
     this.refreshObjective();
   }
   spawnPlayerSpecial() {
@@ -569,23 +602,29 @@ class AirstrikeMode extends Mode {
     const b = this.b;
     this.lost++;
     if (this.lost >= this.lives) { b.endBattle(1, 'All aircraft lost'); return true; }
-    setTimeout(() => { if (!b.ended) { const np = b.enterPlane(profile.bestPlane(this.cfg.nation), { y: 160, dx: 0, dz: 0, fuel: 9999 }); np.pos.set(0, 160, -330); } }, 1500);
+    this.respawnPlaneT = 1.5; // game time, so pausing doesn't skip it
     b.hud.toast(`Spare aircraft: ${this.lives - this.lost}`, 'info');
     return true;
   }
   aiObjective(t) { return { x: t.pos.x, z: t.pos.z }; }
   onKill(v, killer, slot) { if (v.team === 1 && slot && slot.player) { this.destroyed++; this.refreshObjective(); } }
-  objectiveLines() { return [{ text: `Ground targets: ${this.destroyed}/8 (10 for ★★)`, done: this.destroyed >= 8 }, { text: `Time: ${Math.max(0, Math.ceil(this.timeLimit - this.b.time))}s · Spare planes: ${this.lives - this.lost - 1}` }]; }
+  tickRespawn(dt) {
+    if (!(this.respawnPlaneT > 0)) return;
+    this.respawnPlaneT -= dt;
+    if (this.respawnPlaneT <= 0 && !this.b.ended) { const np = this.b.enterPlane(profile.bestPlane(this.cfg.nation), { y: 160, dx: 0, dz: 0, fuel: 9999 }); np.pos.set(0, 160, -330); }
+  }
+  objectiveLines() { return [{ text: `Ground targets: ${this.destroyed}/6 (9 for ★★)`, done: this.destroyed >= 6 }, { text: `Time: ${Math.max(0, Math.ceil(this.timeLimit - this.b.time))}s · Spare planes: ${this.lives - this.lost - 1}` }, { text: 'Fire when a target is near your nose: shots lock on' }]; }
   update(dt) {
     const b = this.b;
     if (b.ended) return;
+    this.tickRespawn(dt);
     for (const t of this.targets) if (t.alive) { t.spotted = true; t.spottedT = 1; }
     this.objT = (this.objT || 0) - dt;
     if (this.objT <= 0) { this.objT = 0.5; this.refreshObjective(); }
-    if (this.destroyed >= 10) return b.endBattle(0, 'Target area obliterated!');
-    if (this.timeUp()) return b.endBattle(this.destroyed >= 8 ? 0 : 1, this.destroyed >= 8 ? 'Strike successful!' : 'Not enough targets destroyed');
+    if (this.destroyed >= 9) return b.endBattle(0, 'Target area obliterated!');
+    if (this.timeUp()) return b.endBattle(this.destroyed >= 6 ? 0 : 1, this.destroyed >= 6 ? 'Strike successful!' : 'Not enough targets destroyed');
   }
-  stars(res) { let s = 1; if (this.destroyed >= 10) s++; if (this.lost === 0) s++; return s; }
+  stars(res) { let s = 1; if (this.destroyed >= 9) s++; if (this.lost === 0) s++; return s; }
 }
 
 // ============================================================= BUNKERS

@@ -129,7 +129,8 @@ export class Hangar {
     if (this.model && this.model.props) for (const p of this.model.props) p.rotation.z += dt * 12;
     const cam = this.camera;
     const sz = this.size || 6;
-    const dist = 7 + sz * 1.05;
+    const portrait = this.app.height > this.app.width * 1.1;
+    const dist = (7 + sz * 1.05) * (portrait ? 1.7 : 1);
     const xOff = this.app.width > 900 ? -sz * 0.08 : 0;
     cam.position.set(xOff + dist * 0.62, 2.2 + sz * 0.35, dist * 0.82);
     cam.lookAt(xOff, 1.2 + sz * 0.05, 0);
@@ -182,16 +183,16 @@ export class Hangar {
       <div class="m-top">
         <div class="m-logo">IRON<span>RUMBLE</span></div>
         <div class="m-tabs">
-          ${[['hangar', 'HANGAR'], ['research', 'RESEARCH'], ['mods', 'UPGRADES'], ['camo', 'CAMO'], ['missions', 'MISSIONS'], ['profile', 'PROFILE']].map(([k, n]) => `<button class="m-tab ${this.view === k ? 'on' : ''}" data-v="${k}">${n}${(k === 'missions' && dailyDot) || (k === 'research' && researchDot) ? '<span class="dot"></span>' : ''}</button>`).join('')}
+          ${[['hangar', 'HANGAR', '🏠'], ['research', 'RESEARCH', '🔬'], ['mods', 'UPGRADES', '⚙️'], ['camo', 'CAMO', '🎨'], ['missions', 'MISSIONS', '🎖️'], ['profile', 'PROFILE', '👤']].map(([k, n, ic]) => `<button class="m-tab ${this.view === k ? 'on' : ''}" data-v="${k}" title="${n}"><i>${ic}</i><span>${n}</span>${(k === 'missions' && dailyDot) || (k === 'research' && researchDot) ? '<span class="dot"></span>' : ''}</button>`).join('')}
         </div>
         <div class="m-spacer"></div>
-        <div class="m-lvl"><div class="badge">${d.level}</div><div><small>COMMANDER</small><div class="xpbar"><div style="width:${clamp(d.xp / lvlNeed * 100, 0, 100)}%"></div></div><small>${fmtNum(d.xp)} / ${fmtNum(lvlNeed)} XP</small></div></div>
+        <div class="m-lvl"><div class="badge">${d.level}</div><div class="m-xp"><small>COMMANDER</small><div class="xpbar"><div style="width:${clamp(d.xp / lvlNeed * 100, 0, 100)}%"></div></div><small>${fmtNum(d.xp)} / ${fmtNum(lvlNeed)} XP</small></div></div>
         <div class="m-cur cr">🪙 ${fmtNum(d.credits)}</div>
         <div class="m-cur rp">🔬 ${fmtNum(d.rp)}</div>
         <button class="m-icon" id="mCrate" title="Supply crates">📦${d.crates ? `<span class="cnt">${d.crates}</span>` : ''}</button>
         <button class="m-icon" id="mSettings" title="Settings">⚙️</button>
       </div>
-      <div class="m-view" id="mView"></div>`;
+      <div class="m-view view-${this.view}" id="mView"></div>`;
     $$('.m-tab', this.root).forEach((b) => b.addEventListener('click', () => { audio.click(); this.view = b.dataset.v; this.render(); }));
     $('#mCrate', this.root).addEventListener('click', () => this.crateMenu());
     $('#mSettings', this.root).addEventListener('click', () => { audio.click(); this.app.screens.showSettings(); });
@@ -225,7 +226,7 @@ export class Hangar {
     if (!v) return '';
     if (PLANES[id]) {
       return `<div class="vinfo"><div class="vi-name">${v.name}</div><div class="vi-sub">${NATIONS[v.nation].name} · Strike aircraft · Rank <b>${RANK_ROMAN[v.rank]}</b></div>
-        ${this.statBar('Speed', v.speed / 65)}${this.statBar('Durability', v.hp / 200)}${this.statBar('Bombs', v.bombs * v.bombSize / 8)}${this.statBar('Rockets', v.rockets / 12)}
+        <div class="stats">${this.statBar('Speed', v.speed / 65)}${this.statBar('Durability', v.hp / 200)}${this.statBar('Bombs', v.bombs * v.bombSize / 8)}${this.statBar('Rockets', v.rockets / 12)}</div>
         <div class="vi-sub" style="margin-top:8px">Called in during battle with <b>[E]</b> once you have enough Strike Points. Your best owned plane is used.</div></div>`;
     }
     const owned = profile.d.owned[id];
@@ -234,10 +235,12 @@ export class Hangar {
     return `<div class="vinfo">
       <div class="vi-name">${v.name}</div>
       <div class="vi-sub">${NATIONS[v.nation].name} · ${TYPE_INFO[v.type].icon} ${TYPE_INFO[v.type].name} · Rank <b>${RANK_ROMAN[v.rank]}</b> · BR <b>${v.br.toFixed(1)}</b></div>
-      ${this.statBar(`Firepower · ${v.caliber}mm, ${maxPen}mm pen`, maxPen / 420)}
-      ${this.statBar(`Armour · ${Math.round(armorEff)}mm front`, armorEff / 600)}
-      ${this.statBar(`Mobility · ${v.speed} km/h`, v.speed / 75)}
-      ${this.statBar(`Reload · ${v.auto ? v.auto.rof + ' rds/s' : v.reload + ' s'}`, v.auto ? 1 : clamp(1 - (v.reload - 2) / 11, 0.05, 1))}
+      <div class="stats">
+      ${this.statBar(`Firepower <b>${maxPen}mm</b>`, maxPen / 420)}
+      ${this.statBar(`Armour <b>${Math.round(armorEff)}mm</b>`, armorEff / 600)}
+      ${this.statBar(`Speed <b>${v.speed} km/h</b>`, v.speed / 75)}
+      ${this.statBar(`Reload <b>${v.auto ? v.auto.rof + '/s' : v.reload + 's'}</b>`, v.auto ? 1 : clamp(1 - (v.reload - 2) / 11, 0.05, 1))}
+      </div>
       <div class="shell-list">${v.shells.map((s) => `<span class="shell-chip ${s.special && !(owned && owned.mods.shell) ? 'lock' : ''}" style="color:${SHELLS[s.type].color}">${SHELLS[s.type].name} ${s.pen}mm${s.special && !(owned && owned.mods.shell) ? ' 🔒' : ''}</span>`).join('')}</div>
       <div class="vi-sub" style="margin-top:6px">${TYPE_INFO[v.type].desc} · Crew ${v.crew}</div>
     </div>`;
@@ -254,7 +257,11 @@ export class Hangar {
       ['ops', 'OPERATIONS', 'Story missions'],
       ['training', 'BOOT CAMP', 'Replay the tutorial'],
     ];
-    const dailies = (d.daily ? d.daily.tasks : []).map((t, i) => `<div class="daily ${t.claimed ? 'done' : ''}">${t.claimed ? '✔ ' : ''}${t.text} <span style="float:right">${t.progress}/${t.n}</span><div class="db"><div style="width:${t.progress / t.n * 100}%"></div></div></div>`).join('');
+    const tasks = d.daily ? d.daily.tasks : [];
+    const dailies = tasks.map((t) => `<div class="dline ${t.claimed || t.progress >= t.n ? 'done' : ''}"><span>${t.claimed ? '✔ ' : ''}${t.text}</span><b>${t.progress}/${t.n}</b></div>`).join('');
+    const doneN = tasks.filter((t) => t.progress >= t.n).length;
+    const maps = ['random'].concat(MAP_ORDER);
+    const mapName = this.mapPick === 'random' ? '🎲 Random map' : MAPS[this.mapPick].name;
     const slots = [0, 1, 2, 3].map((i) => {
       const id = lu[i];
       if (!id) return `<div class="lu-slot empty" data-i="${i}">+ ADD VEHICLE</div>`;
@@ -268,8 +275,9 @@ export class Hangar {
       <div class="h-right">
         <button class="battle-btn" id="hBattle">TO BATTLE!<small>${this.modeLabel()}</small></button>
         <div class="mode-sel">${modes.map(([k, n, s]) => `<button class="mode-opt ${this.mode === k ? 'on' : ''}" data-m="${k}">${n}<small>${s}</small></button>`).join('')}</div>
-        <div class="box"><h4>MAP</h4><div class="mode-sel">${[['random', '🎲 Random']].concat(MAP_ORDER.map((m) => [m, MAPS[m].name])).map(([k, n]) => `<button class="mode-opt ${this.mapPick === k ? 'on' : ''}" data-map="${k}" style="font-size:12px">${n}</button>`).join('')}</div></div>
-        <div class="box"><h4>DAILY TASKS ${profile.dailyClaimable() ? '<span style="color:var(--red)">• CLAIM!</span>' : ''}</h4>${dailies}</div>
+        <div class="map-pick"><button data-dir="-1" aria-label="Previous map">◀</button><span>${mapName}</span><button data-dir="1" aria-label="Next map">▶</button></div>
+        <div class="box daily-box"><h4>DAILY TASKS ${profile.dailyClaimable() ? '<span class="claim-dot">CLAIM!</span>' : ''}</h4>${dailies}</div>
+        <button class="daily-chip" id="hDaily">📅 Daily tasks ${doneN}/${tasks.length}${profile.dailyClaimable() ? ' · <b>CLAIM!</b>' : ''} ▶</button>
       </div>
       <div class="lineup">${slots}</div>`;
     this.bindNationTabs(v);
@@ -279,7 +287,14 @@ export class Hangar {
       if (b.dataset.m === 'ops') { this.view = 'missions'; this.render(); return; }
       this.mode = b.dataset.m; profile.d.lastMode = this.mode; profile.save(); this.render();
     }));
-    $$('.mode-opt[data-map]', v).forEach((b) => b.addEventListener('click', () => { audio.click(); this.mapPick = b.dataset.map; this.render(); }));
+    $$('.map-pick button', v).forEach((b) => b.addEventListener('click', () => {
+      audio.click();
+      const i = maps.indexOf(this.mapPick);
+      this.mapPick = maps[(i + parseInt(b.dataset.dir, 10) + maps.length) % maps.length];
+      this.render();
+    }));
+    $('#hDaily', v).addEventListener('click', () => { audio.click(); this.view = 'missions'; this.render(); });
+    $('.daily-box', v).addEventListener('click', () => { audio.click(); this.view = 'missions'; this.render(); });
     $$('.lu-slot', v).forEach((s) => s.addEventListener('click', (e) => {
       audio.click();
       const id = s.dataset.id;
@@ -340,27 +355,33 @@ export class Hangar {
       grid += `<div class="ty">${TYPE_INFO[type].icon} ${label}</div>`;
       for (let r = 1; r <= 5; r++) {
         const at = items.filter((x) => x.rank === r);
-        grid += `<div style="display:flex;flex-direction:column;gap:6px">${at.map((x) => this.treeCard(x)).join('')}</div>`;
+        grid += `<div class="tcell">${at.map((x) => this.treeCard(x)).join('')}</div>`;
       }
     }
-    v.innerHTML = `<div class="tree-wrap"><div class="tree-head">${this.nationTabs()}<div style="color:var(--dim);font-size:13px">${NATIONS[nation].blurb} · 🔬 Research with RP, then 🪙 buy with credits.</div></div>
-      <div class="tree"><div class="tree-grid">${grid}</div></div><div class="tree-detail" id="trDetail"></div></div>`;
+    v.innerHTML = `<div class="tree-wrap"><div class="tree-head">${this.nationTabs()}<div class="tree-hint">${NATIONS[nation].blurb} 🔬 Research with RP, then 🪙 buy with credits.</div></div>
+      <div class="tree-body"><div class="tree"><div class="tree-grid">${grid}</div></div><div class="tree-detail" id="trDetail"><div class="box tree-empty">Tap a vehicle to see its stats.</div></div></div></div>`;
     this.bindNationTabs(v);
     $$('.tcard', v).forEach((c) => c.addEventListener('click', () => { audio.click(); $$('.tcard', v).forEach((x) => x.classList.remove('sel')); c.classList.add('sel'); this.treeDetail(c.dataset.id); }));
-    if (this.treeSel && (VEHICLES[this.treeSel] || PLANES[this.treeSel]) && (VEHICLES[this.treeSel] || PLANES[this.treeSel]).nation === nation) this.treeDetail(this.treeSel);
+    if (!document.body.classList.contains('portrait') && this.treeSel && (VEHICLES[this.treeSel] || PLANES[this.treeSel]) && (VEHICLES[this.treeSel] || PLANES[this.treeSel]).nation === nation) this.treeDetail(this.treeSel);
   }
   treeCard(x) {
     const owned = profile.isOwned(x.id), res = profile.isResearched(x.id), avail = profile.prereqMet(x);
     const cls = owned ? 'owned' : res ? 'researched' : avail ? 'available' : 'locked';
-    const price = owned ? '<div class="tprice" style="color:var(--green)">OWNED</div>' : res ? `<div class="tprice cr">🪙 ${fmtNum(x.cost.cr)}</div>` : `<div class="tprice rp">${avail ? '' : '🔒 '}🔬 ${fmtNum(x.cost.rp)}</div>`;
+    const price = owned ? '<div class="tprice own">OWNED</div>' : res ? `<div class="tprice cr">🪙 ${fmtNum(x.cost.cr)}</div>` : `<div class="tprice rp">${avail ? '' : '🔒 '}🔬 ${fmtNum(x.cost.rp)}</div>`;
     const br = x.br ? `BR ${x.br.toFixed(1)}` : '';
-    return `<div class="tcard ${cls} ${this.treeSel === x.id ? 'sel' : ''}" data-id="${x.id}"><span class="tbr">${br}</span><img src="${this.app.thumb(x.id)}"><div class="tn">${x.name}</div>${price}</div>`;
+    return `<div class="tcard ${cls} ${this.treeSel === x.id ? 'sel' : ''}" data-id="${x.id}"><img src="${this.app.thumb(x.id)}" alt=""><div class="tt"><div class="tn">${x.name}</div>${price}</div><span class="tbr">${br}</span></div>`;
   }
   treeDetail(id) {
     this.treeSel = id;
     const x = VEHICLES[id] || PLANES[id];
-    const det = $('#trDetail');
+    let det = $('#trDetail');
     if (!det || !x) return;
+    let modal = null;
+    if (document.body.classList.contains('portrait')) {
+      modal = this.app.screens.modal('<div id="trModal"></div><div class="row" style="margin-top:8px"><button class="btn small" id="trClose">CLOSE</button></div>', 'modal tree-modal');
+      det = $('#trModal', modal);
+      $('#trClose', modal).addEventListener('click', () => modal.remove());
+    }
     const d = profile.d;
     const owned = profile.isOwned(id), res = profile.isResearched(id), avail = profile.prereqMet(x);
     let action = '';
@@ -370,16 +391,17 @@ export class Hangar {
     else action = `<div class="vi-sub">🔒 Requires: <b>${(VEHICLES[x.prereq] || PLANES[x.prereq]).name}</b></div>`;
     det.innerHTML = `${this.vehicleInfo(id)}<div class="row" style="margin-top:8px">${action}</div>`;
     const bind = (sel, fn) => { const b = $(sel, det); if (b) b.addEventListener('click', fn); };
-    bind('#tdRes', () => { if (profile.research(id)) { audio.levelUp(); this.app.screens.confetti(); this.toastBig(`${x.name} RESEARCHED!`); this.render(); } });
+    const close = () => { if (modal) modal.remove(); };
+    bind('#tdRes', () => { if (profile.research(id)) { close(); audio.levelUp(); this.app.screens.confetti(); this.toastBig(`${x.name} RESEARCHED!`); this.render(); } });
     bind('#tdBuy', () => {
       if (profile.buy(id)) {
-        audio.levelUp(); SDK.happytime(); this.app.screens.confetti();
+        close(); audio.levelUp(); SDK.happytime(); this.app.screens.confetti();
         this.toastBig(`${x.name} PURCHASED!`);
         if (VEHICLES[id]) { this.setVehicle(id); }
         this.render();
       }
     });
-    bind('#tdUse', () => { this.view = 'hangar'; this.setVehicle(id); this.render(); });
+    bind('#tdUse', () => { close(); this.view = 'hangar'; this.setVehicle(id); this.render(); });
     if (VEHICLES[id] || PLANES[id]) this.setVehicle(id);
   }
   toastBig(text) {
@@ -403,7 +425,7 @@ export class Hangar {
       const cost = Math.round(m.base * rankMul / 50) * 50;
       const has = owned.mods[k];
       const sp = k === 'shell' ? x.shells.find((s) => s.special) : null;
-      return `<div class="mod-card ${has ? 'owned' : ''}"><div class="mi">${m.icon}</div><div class="mn">${m.name}</div><p>${sp ? `Unlocks ${SHELLS[sp.type].long} (${sp.pen}mm pen).` : m.desc}</p>${has ? '<div style="color:var(--green);font-family:var(--head)">INSTALLED ✔</div>' : `<button class="btn gold small" data-mod="${k}" data-cost="${cost}" ${profile.d.credits < cost ? 'disabled' : ''}>🪙 ${fmtNum(cost)}</button>`}</div>`;
+      return `<div class="mod-card ${has ? 'owned' : ''}"><div class="mi">${m.icon}</div><div class="mt"><div class="mn">${m.name}</div><p>${sp ? `Unlocks ${SHELLS[sp.type].long} (${sp.pen}mm pen).` : m.desc}</p></div>${has ? '<div class="inst">✔</div>' : `<button class="btn gold small" data-mod="${k}" data-cost="${cost}" ${profile.d.credits < cost ? 'disabled' : ''}>🪙 ${fmtNum(cost)}</button>`}</div>`;
     }).join('');
     v.innerHTML = `<div class="h-left">${this.nationTabs()}${this.vehicleInfo(id)}</div><div class="grid-view"><div class="box" style="margin-bottom:10px"><h4>UPGRADES · ${x.name}</h4><div style="font-size:12px;color:var(--dim)">Permanent upgrades for this vehicle. Installed instantly.</div></div><div class="mod-grid">${cards}</div></div>`;
     this.bindNationTabs(v);
@@ -425,7 +447,7 @@ export class Hangar {
       const tex = camoTexture(k, nat.color, nat.color2);
       const url = tex.image.toDataURL();
       const lock = c.lvl && profile.d.level < c.lvl;
-      return `<div class="camo-card ${owned.camo === k ? 'on' : ''}"><div class="sw" style="background-image:url(${url})"></div><div class="mn">${c.name}</div>${owned.camo === k ? '<div style="color:var(--gold);font-family:var(--head)">EQUIPPED</div>' : has ? `<button class="btn green small" data-apply="${k}">APPLY</button>` : lock ? `<div style="color:var(--dim)">🔒 Level ${c.lvl}</div>` : `<button class="btn gold small" data-buy="${k}" ${profile.d.credits < c.cost ? 'disabled' : ''}>🪙 ${fmtNum(c.cost)}</button>`}</div>`;
+      return `<div class="camo-card ${owned.camo === k ? 'on' : ''}"><div class="sw" style="background-image:url(${url})"></div><div class="mn">${c.name}</div>${owned.camo === k ? '<div class="eq">EQUIPPED</div>' : has ? `<button class="btn green small" data-apply="${k}">APPLY</button>` : lock ? `<div class="eq lockd">🔒 Lv ${c.lvl}</div>` : `<button class="btn gold small" data-buy="${k}" ${profile.d.credits < c.cost ? 'disabled' : ''}>🪙 ${fmtNum(c.cost)}</button>`}</div>`;
     }).join('');
     v.innerHTML = `<div class="h-left">${this.nationTabs()}${this.vehicleInfo(id)}</div><div class="grid-view"><div class="box" style="margin-bottom:10px"><h4>CAMOUFLAGE · ${x.name}</h4><div style="font-size:12px;color:var(--dim)">Look good while you rumble. Crates can drop free camos.</div></div><div class="camo-grid">${cards}</div></div>`;
     this.bindNationTabs(v);
@@ -443,20 +465,19 @@ export class Hangar {
     if (!this.opSel) this.opSel = (OPERATIONS.find((o, i) => unlocked(i) && !d.ops[o.id]) || OPERATIONS[0]).id;
     const ops = OPERATIONS.map((o, i) => {
       const st = d.ops[o.id] || 0;
-      return `<div class="op ${unlocked(i) ? '' : 'locked'} ${this.opSel === o.id ? 'sel' : ''}" data-op="${o.id}" data-i="${i}"><div class="onum">OPERATION ${i + 1}</div><div class="on">${o.name}</div><div class="ostars">${[1, 2, 3].map((k) => `<span class="${k <= st ? 'on2' : ''}">★</span>`).join('')}</div><p>${MAPS[o.map].name}</p></div>`;
+      return `<div class="op ${unlocked(i) ? '' : 'locked'} ${this.opSel === o.id ? 'sel' : ''}" data-op="${o.id}" data-i="${i}"><div class="onum">${i + 1}</div><div class="ot"><div class="on">${o.name}</div><p>${MAPS[o.map].name}</p></div><div class="ostars">${[1, 2, 3].map((k) => `<span class="${k <= st ? 'on2' : ''}">★</span>`).join('')}</div></div>`;
     }).join('');
     const sel = OPERATIONS.find((o) => o.id === this.opSel);
     const si = OPERATIONS.indexOf(sel);
-    const dailies = (d.daily ? d.daily.tasks : []).map((t, i) => `<div class="daily ${t.claimed ? 'done' : ''}">${t.text}<span style="float:right">${t.progress}/${t.n}</span><div class="db"><div style="width:${t.progress / t.n * 100}%"></div></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:3px"><small style="color:var(--dim)">🪙 ${fmtNum(t.reward.cr)} · 🔬 ${fmtNum(t.reward.rp)} · 📦</small>${t.claimed ? '<small>CLAIMED ✔</small>' : t.progress >= t.n ? `<button class="btn green small" data-claim="${i}">CLAIM</button>` : ''}</div></div>`).join('');
-    v.innerHTML = `<div class="ops-view"><div class="ops-map"><h4 style="font-family:var(--head);font-weight:normal;font-size:22px;margin:0 0 10px;color:var(--gold)">OPERATIONS</h4><div class="ops-list">${ops}</div></div>
+    const dailies = (d.daily ? d.daily.tasks : []).map((t, i) => `<div class="daily ${t.claimed ? 'done' : ''}"><div class="drow"><span>${t.text}</span>${t.claimed ? '<b>✔</b>' : t.progress >= t.n ? `<button class="btn green small" data-claim="${i}">CLAIM</button>` : `<b>${t.progress}/${t.n}</b>`}</div><div class="db"><div style="width:${t.progress / t.n * 100}%"></div></div></div>`).join('');
+    v.innerHTML = `<div class="ops-view"><div class="ops-map"><h4 class="ops-title">OPERATIONS</h4><div class="ops-list">${ops}</div></div>
       <div class="ops-side">
         <div class="box"><h4>${sel.name.toUpperCase()}</h4><div style="font-size:13px;margin-bottom:6px">${sel.brief}</div>
           <div class="daily">★ Complete the operation</div><div class="daily">★★ ${sel.star2}</div><div class="daily">★★★ ${sel.star3}</div>
           <div class="daily" style="color:var(--gold)">First clear: 🪙 ${fmtNum(sel.reward.cr)} · 🔬 ${fmtNum(sel.reward.rp)}${sel.reward.unlock ? ' · 🎁 ' + VEHICLES[sel.reward.unlock].name : ''}</div>
           <div class="row" style="margin-top:8px"><button class="btn gold" id="opPlay" ${unlocked(si) ? '' : 'disabled'}>${unlocked(si) ? 'PLAY ▶' : '🔒 LOCKED'}</button></div>
         </div>
-        <div class="box"><h4>DAILY TASKS</h4>${dailies}<small style="color:var(--dim)">New tasks every day. Login streak: ${d.login.streak} 🔥</small></div>
+        <div class="box"><h4>DAILY TASKS <small class="h4s">each: 🪙 + 🔬 + 📦 · streak ${d.login.streak} 🔥</small></h4>${dailies}</div>
       </div></div>`;
     $$('.op', v).forEach((c) => c.addEventListener('click', () => { if (c.classList.contains('locked')) return; audio.click(); this.opSel = c.dataset.op; this.render(); }));
     $('#opPlay', v).addEventListener('click', () => {
@@ -475,7 +496,7 @@ export class Hangar {
     const ownedN = Object.keys(d.owned).length;
     const rows = [['Battles', s.battles], ['Victories', s.wins], ['Win rate', s.battles ? Math.round(s.wins / s.battles * 100) + '%' : '-'], ['Vehicles destroyed', s.kills], ['Ammo racks detonated', s.racks], ['Aircraft shot down', s.planes], ['Zones captured', s.caps], ['Accuracy', s.shots ? Math.round(s.hits / s.shots * 100) + '%' : '-'], ['Best assault wave', s.bestWave], ['Vehicles owned', ownedN], ['Login streak', d.login.streak + ' days']];
     v.innerHTML = `<div class="prof-view"><div class="box" style="max-width:380px"><h4>SERVICE RECORD</h4><table class="stat-table">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table></div>
-      <div class="box"><h4>MEDALS</h4><div class="medal-grid">${Object.entries(MEDALS).map(([id, m]) => `<div class="mg ${d.medals[id] ? '' : 'none'}"><div class="mgi">${m.icon}</div><b>${m.name}</b><div style="color:var(--dim)">${m.desc}</div><div style="color:var(--gold)">×${d.medals[id] || 0}</div></div>`).join('')}</div></div></div>`;
+      <div class="box"><h4>MEDALS</h4><div class="medal-grid">${Object.entries(MEDALS).map(([id, m]) => `<div class="mg ${d.medals[id] ? '' : 'none'}" title="${m.desc}"><div class="mgi">${m.icon}</div><div class="mgt"><b>${m.name}</b><small>${m.desc}</small></div><span>×${d.medals[id] || 0}</span></div>`).join('')}</div></div></div>`;
   }
 
   // ------------------------------------------------------------ crates
