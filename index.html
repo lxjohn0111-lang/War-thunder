@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Iron Rumble</title>
+  <meta name="description" content="Iron Rumble – cartoon tank battles with real armour, crews and modules. Drive, aim for weak spots, call air strikes and research 30 tanks.">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- CrazyGames SDK v3 (the game runs fine without it) -->
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  <script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="hud"></div>
+  <div id="menu"></div>
+  <div id="screens"></div>
+  <div id="loading">
+    <div class="ld-inner">
+      <div class="ld-logo"><span class="l1">IRON</span><span class="l2">RUMBLE</span></div>
+      <div class="ld-tank">
+        <svg viewBox="0 0 220 110" width="220" height="110">
+          <g stroke="#1b1820" stroke-width="5" stroke-linejoin="round">
+            <rect x="62" y="22" width="80" height="34" rx="12" fill="#7fa14a"/>
+            <rect x="136" y="32" width="70" height="10" rx="4" fill="#6b8a3c"/>
+            <path d="M20 58 H200 L186 80 H34 Z" fill="#6b8a3c"/>
+            <rect x="14" y="74" width="192" height="26" rx="13" fill="#3a3833"/>
+          </g>
+          <g fill="#4a4843" stroke="#1b1820" stroke-width="4" class="ld-wheels">
+            <circle cx="40" cy="87" r="9"/><circle cx="76" cy="87" r="9"/><circle cx="112" cy="87" r="9"/><circle cx="148" cy="87" r="9"/><circle cx="182" cy="87" r="9"/>
+          </g>
+        </svg>
+      </div>
+      <div class="ld-bar"><div class="ld-fill" id="ldFill"></div></div>
+      <div class="ld-text" id="ldText">Warming up the engines...</div>
+    </div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

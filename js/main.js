@@ -1,0 +1,341 @@
+// ---------------------------------------------------------------------------
+// Iron Rumble – application bootstrap, main loop and screen flow.
+// The game drops the player straight into a battle after loading; menus only
+// appear once a battle has ended (or the player leaves it).
+// ---------------------------------------------------------------------------
+import * as THREE from 'three';
+import { SDK } from './sdk.js';
+import { profile } from './save.js';
+import { audio } from './audio.js';
+import { input } from './input.js';
+import { HUD } from './hud.js';
+import { HitCam } from './hitcam.js';
+import { Battle } from './battle.js';
+import { Hangar } from './hangar.js';
+import { Screens } from './screens.js';
+import { VEHICLES, PLANES, OPERATIONS, MAP_ORDER } from './data.js';
+import { buildTank, buildPlane } from './models.js';
+import { $, el } from './utils.js';
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+class App {
+  constructor() {
+    this.canvas = $('#game');
+    this.state = 'boot';
+    this.paused = false;
+    this.adPause = false;
+    this.battle = null;
+    this.hangar = null;
+    this.thumbs = new Map();
+    this.input = input;
+    this.width = innerWidth; this.height = innerHeight;
+    this.fpsEl = el('div', '', '');
+    Object.assign(this.fpsEl.style, { position: 'fixed', left: '50%', bottom: '2px', transform: 'translateX(-50%)', zIndex: 60, font: '11px monospace', color: '#fff', textShadow: '0 1px 1px #000', pointerEvents: 'none' });
+    document.body.appendChild(this.fpsEl);
+  }
+
+  setLoading(p, text) {
+    const f = $('#ldFill'), t = $('#ldText');
+    if (f) f.style.width = Math.round(p * 100) + '%';
+    if (t && text) t.textContent = text;
+  }
+
+  detectQuality() {
+    const q = profile.d.settings.quality;
+    if (q !== 'auto') return q;
+    if (SDK.isMobile) return 'low';
+    const cores = navigator.hardwareConcurrency || 4;
+    if (cores <= 4) return 'medium';
+    return 'high';
+  }
+
+  async boot() {
+    this.setLoading(0.05, 'Contacting HQ...');
+    await SDK.init();
+    SDK.loadingStart();
+    this.setLoading(0.15, 'Loading your garage...');
+    profile.load();
+    const s = profile.d.settings;
+    audio.volume = s.vol; audio.musicVolume = s.music;
+    this.isTouch = SDK.isMobile || (('ontouchstart' in window) && !matchMedia('(pointer:fine)').matches);
+    this.quality = this.detectQuality();
+    this.fpsEl.style.display = s.fps ? '' : 'none';
+
+    // renderer
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = this.quality !== 'low';
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.camera = new THREE.PerspectiveCamera(62, 1, 0.3, 2200);
+    this.resize();
+    addEventListener('resize', () => this.resize());
+
+    this.hud = new HUD($('#hud'));
+    this.hud.show(false);
+    this.hitcam = new HitCam();
+    this.screens = new Screens(this);
+    input.attach(this.canvas);
+    if (this.isTouch) { input.setupTouch(document.body); input.showTouch(false); }
+    input.onLockChange = (locked) => this.onLockChange(locked);
+
+    // SDK events
+    SDK.on('adStart', () => { this.adPause = true; audio.setMuted(true); });
+    SDK.on('adEnd', () => { this.adPause = false; audio.setMuted(!!SDK.settings.muteAudio); });
+    SDK.on('settings', (st) => audio.setMuted(!!st.muteAudio));
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'battle' && !this.paused && this.battle && !this.battle.ended) this.pause(); });
+
+    // first user gesture unlocks audio
+    const unlockAudio = () => { audio.init(); audio.setMuted(!!SDK.settings.muteAudio); audio.setVolume(profile.d.settings.vol); audio.setMusicVolume(profile.d.settings.music); if (this.state === 'battle') audio.setMusic('battle'); };
+    addEventListener('pointerdown', unlockAudio, { once: false });
+    addEventListener('keydown', unlockAudio, { once: true });
+
+    // ---- straight into the action
+    this.setLoading(0.35, 'Building the battlefield...');
+    await nextFrame();
+    const first = this.firstBattleConfig();
+    await this.startBattle(first, true);
+    this.setLoading(1, 'Ready!');
+    SDK.loadingStop();
+    $('#loading').classList.add('out');
+    setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
+    this.last = performance.now();
+    this.frames = 0; this.fpsT = 0;
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  firstBattleConfig() {
+    const d = profile.d;
+    const lineup = profile.lineup();
+    if (!d.tutorialDone) return { mode: 'tutorial', map: 'clover', lineup, nation: d.nation, opId: 'op1' };
+    const map = MAP_ORDER[Math.floor(Math.random() * MAP_ORDER.length)];
+    return { mode: 'random', variant: Math.random() < 0.3 ? 'conquest' : 'domination', map, lineup, nation: d.nation };
+  }
+
+  nation() { return profile.d.nation; }
+
+  resize() {
+    this.width = innerWidth; this.height = innerHeight;
+    const dprCap = this.quality === 'high' ? 1.5 : this.quality === 'medium' ? 1.25 : 1;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap));
+    this.renderer.setSize(this.width, this.height, false);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  // ------------------------------------------------------------ flow
+  async startBattle(cfg, firstBoot = false) {
+    if (!firstBoot) {
+      // quick loading curtain
+      const curtain = el('div', '', '<div class="ld-inner"><div class="ld-logo"><span class="l1">DEPLOYING</span></div><div class="ld-text">Loading battlefield...</div></div>');
+      curtain.id = 'curtain';
+      Object.assign(curtain.style, { position: 'fixed', inset: 0, zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(circle at 50% 40%, #2c4a6e 0%, #142030 70%)' });
+      document.body.appendChild(curtain);
+      await nextFrame(); await nextFrame();
+    }
+    if (this.hangar) this.hangar.hide();
+    this.screens.clear();
+    if (this.battle) { this.battle.dispose(); this.battle = null; }
+    if (firstBoot) this.setLoading(0.6, 'Fueling the tanks...');
+    await nextFrame();
+    this.battle = new Battle(this, cfg);
+    if (firstBoot) this.setLoading(0.9, 'Loading shells...');
+    // compile shaders before the first frame to avoid hitches
+    try { this.renderer.compile(this.battle.scene, this.camera); } catch (e) { /* ignore */ }
+    this.state = 'battle';
+    this.paused = false;
+    this.hud.show(true);
+    input.wantLock = !this.isTouch;
+    if (this.isTouch) input.showTouch(true);
+    this.screens.showDeploy(true);
+    this.deployPending = true;
+    SDK.gameplayStart();
+    audio.setMusic('battle');
+    const c = $('#curtain'); if (c) c.remove();
+  }
+
+  endBattle(res) {
+    const d = profile.d;
+    const st = res.stats;
+    d.stats.battles++;
+    if (res.win) d.stats.wins++;
+    d.stats.kills += st.kills; d.stats.deaths += st.deaths; d.stats.racks += st.racks; d.stats.planes += st.planeKills;
+    d.stats.caps += st.caps; d.stats.shots += st.shots; d.stats.hits += st.hits;
+    for (const [id, n] of Object.entries(st.medals)) d.medals[id] = (d.medals[id] || 0) + n;
+    profile.addCredits(res.credits); profile.addRP(res.rp);
+    res.levelUps = profile.addXP(res.xp);
+    for (const id of res.lineup) if (d.owned[id]) d.owned[id].battles++;
+    if (d.booster > 0) d.booster--;
+    d.battlesToCrate--;
+    if (d.battlesToCrate <= 0) { d.crates++; d.battlesToCrate = 3; res.crateEarned = true; }
+    profile.progressDaily('battles');
+    if (res.win) profile.progressDaily('wins');
+    // operations
+    if (res.opId || res.mode === 'tutorial') {
+      const opId = res.opId || 'op1';
+      const op = OPERATIONS.find((o) => o.id === opId);
+      if (res.win && op) {
+        const prev = d.ops[opId] || 0;
+        if (!prev) {
+          res.firstClear = true;
+          profile.addCredits(op.reward.cr); profile.addRP(op.reward.rp);
+          if (op.reward.unlock) profile.grantVehicle(op.reward.unlock);
+        }
+        d.ops[opId] = Math.max(prev, res.stars || 1);
+      }
+    }
+    if (res.mode === 'tutorial') d.tutorialDone = true;
+    profile.save();
+    if (res.win) SDK.happytime();
+    SDK.gameplayStop();
+    input.wantLock = false;
+    input.unlock();
+    if (this.isTouch) input.showTouch(false);
+    this.screens.showDeploy(false);
+    this.state = 'results';
+    this.screens.showResults(res, () => this.toHangar());
+  }
+
+  leaveBattle() {
+    const b = this.battle;
+    if (!b) return;
+    this.paused = false;
+    if (!b.ended) { b.ended = true; b.winner = 1; b.endReason = 'You left the battle'; }
+    this.endBattle(b.buildResults(true));
+  }
+
+  async toHangar() {
+    this.screens.clear();
+    await SDK.requestMidgame();
+    if (this.battle) { this.battle.dispose(); this.battle = null; }
+    this.hud.show(false);
+    if (!this.hangar) this.hangar = new Hangar(this);
+    this.state = 'hangar';
+    this.hangar.show();
+  }
+
+  showRespawn(b) {
+    this.expectUnlock = true;
+    if (b.mode.autoRespawn) { b.respawn(b.lineup[0]); this.relock(); return; }
+    this.screens.showRespawn(b);
+  }
+
+  // ------------------------------------------------------------ pause & lock
+  onLockChange(locked) {
+    if (locked) { this.screens.showDeploy(false); this.deployPending = false; return; }
+    if (this.expectUnlock) { this.expectUnlock = false; return; }
+    if (this.state === 'battle' && this.battle && !this.battle.ended && !this.paused && this.battle.state !== 'dead') this.pause();
+  }
+  pause() {
+    if (this.paused || this.state !== 'battle') return;
+    this.paused = true;
+    this.expectUnlock = true;
+    input.unlock();
+    SDK.gameplayStop();
+    this.screens.showPause();
+  }
+  resume() {
+    this.paused = false;
+    this.screens.clear();
+    SDK.gameplayStart();
+    this.relock();
+  }
+  relock() {
+    this.expectUnlock = false;
+    if (!this.isTouch) input.lock();
+  }
+
+  rewarded() {
+    audio.setMuted(true);
+    return SDK.requestRewarded().then((ok) => { audio.setMuted(!!SDK.settings.muteAudio); return ok; });
+  }
+
+  // ------------------------------------------------------------ thumbnails
+  thumb(id) {
+    if (this.thumbs.has(id)) return this.thumbs.get(id);
+    const def = VEHICLES[id] || PLANES[id];
+    if (!def) return '';
+    const W = 256, H = 160;
+    if (!this.thumbRT) {
+      this.thumbRT = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
+      this.thumbRT.texture.colorSpace = THREE.SRGBColorSpace;
+      this.thumbScene = new THREE.Scene();
+      this.thumbScene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6));
+      const dl = new THREE.DirectionalLight(0xffffff, 2.2); dl.position.set(4, 6, 5); this.thumbScene.add(dl);
+      this.thumbCam = new THREE.PerspectiveCamera(30, W / H, 0.1, 200);
+      this.thumbPixels = new Uint8Array(W * H * 4);
+      this.thumbCanvas = document.createElement('canvas'); this.thumbCanvas.width = W; this.thumbCanvas.height = H;
+    }
+    const owned = profile.d.owned[id];
+    const m = PLANES[id] ? buildPlane(def) : buildTank(def, { camo: owned ? owned.camo : 'factory', number: 7 });
+    const root = m.root;
+    if (PLANES[id]) root.rotation.set(0.25, -2.4, 0.15);
+    else root.rotation.y = -2.35;
+    this.thumbScene.add(root);
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const r = Math.max(size.x, size.y * 1.4, size.z) * 0.5;
+    const dist = r / Math.tan((30 * Math.PI / 180) / 2) * 0.85;
+    this.thumbCam.position.set(c.x + dist * 0.15, c.y + dist * 0.38, c.z + dist * 0.9);
+    this.thumbCam.lookAt(c);
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevClear = this.renderer.getClearAlpha();
+    this.renderer.setRenderTarget(this.thumbRT);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.clear();
+    this.renderer.render(this.thumbScene, this.thumbCam);
+    this.renderer.readRenderTargetPixels(this.thumbRT, 0, 0, W, H, this.thumbPixels);
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setClearColor(0x000000, prevClear);
+    const g = this.thumbCanvas.getContext('2d');
+    const img = g.createImageData(W, H);
+    for (let y = 0; y < H; y++) img.data.set(this.thumbPixels.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    g.putImageData(img, 0, 0);
+    const url = this.thumbCanvas.toDataURL();
+    this.thumbScene.remove(root);
+    root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.thumbs.set(id, url);
+    return url;
+  }
+
+  // ------------------------------------------------------------ loop
+  loop(t) {
+    requestAnimationFrame((tt) => this.loop(tt));
+    const dt = Math.min(0.1, (t - this.last) / 1000);
+    this.last = t;
+    this.frames++; this.fpsT += dt;
+    if (this.fpsT > 0.5) { this.fpsEl.textContent = `${Math.round(this.frames / this.fpsT)} FPS`; this.frames = 0; this.fpsT = 0; }
+    if (this.adPause) { input.endFrame(); return; }
+    // deploy prompt dismissal on touch / first click
+    if (this.deployPending && (input.locked || (this.isTouch && (input.touch.fire || input.touch.move.x || input.touch.move.y || input.touch.look.dx)))) { this.deployPending = false; this.screens.showDeploy(false); }
+    const r = this.renderer;
+    if (this.state === 'battle' && this.battle) {
+      if (!this.paused) this.battle.update(dt);
+      r.render(this.battle.scene, this.camera);
+      if (this.hitcam.active) {
+        const rect = this.hud.hitcamRect();
+        if (rect.w > 10) this.hitcam.render(r, rect);
+      }
+    } else if (this.state === 'results' && this.battle) {
+      this.battle.camCtl.mode = 'orbit';
+      if (!this.battle.camCtl.focus) this.battle.camCtl.focus = this.battle.player || { pos: new THREE.Vector3() };
+      this.battle.world.update(dt, this.camera.position);
+      this.battle.effects.update(dt);
+      this.battle.camCtl.update(dt, null);
+      r.render(this.battle.scene, this.camera);
+    } else if (this.state === 'hangar' && this.hangar) {
+      this.hangar.update(dt);
+      r.render(this.hangar.scene, this.camera);
+    }
+    input.endFrame();
+  }
+}
+
+const app = new App();
+window.__app = app;
+app.boot().catch((e) => {
+  console.error(e);
+  const t = $('#ldText');
+  if (t) t.textContent = 'Failed to start: ' + e.message;
+});
