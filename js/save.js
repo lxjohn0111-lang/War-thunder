@@ -156,7 +156,8 @@ class Profile {
   }
   nextResearch(nation = this.data.nation) {
     const list = vehicleList(nation).filter((v) => !this.isResearched(v.id) && this.prereqMet(v));
-    list.sort((a, b) => a.cost.rp - b.cost.rp);
+    const pri = { medium: 0, heavy: 1, light: 2, td: 3, mbt: 4, spaa: 5 };
+    list.sort((a, b) => a.cost.rp - b.cost.rp || (pri[a.type] ?? 9) - (pri[b.type] ?? 9));
     return list[0] || null;
   }
 

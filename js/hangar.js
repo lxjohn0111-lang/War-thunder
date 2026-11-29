@@ -149,7 +149,27 @@ export class Hangar {
     audio.setMusic('hangar');
     audio.setAmbience(0.08);
     // first-time hints & daily rewards
-    if (d.login.pending) setTimeout(() => this.app.screens.loginReward(() => this.render()), 500);
+    const intro = () => { if (!d.seen.hangarIntro) setTimeout(() => this.hangarIntro(), 300); };
+    if (d.login.pending) setTimeout(() => this.app.screens.loginReward(() => { this.render(); intro(); }), 500);
+    else intro();
+  }
+  hangarIntro() {
+    const d = profile.d;
+    d.seen.hangarIntro = true; profile.save();
+    const next = profile.nextResearch(d.nation);
+    const can = next && d.rp >= next.cost.rp;
+    const m = this.app.screens.modal(`<h2>WELCOME TO THE HANGAR</h2>
+      <div style="text-align:left;max-width:440px;margin:0 auto;line-height:1.6">
+        <div>🔬 <b>Research</b> new tanks with <b style="color:#6fc8ff">RP</b>, then 🪙 <b>buy</b> them with <b style="color:var(--gold)">credits</b>.</div>
+        <div>⚙️ <b>Upgrade</b> engines, turret drives and ammo, and paint wild <b>camos</b>.</div>
+        <div>🎖️ Clear <b>Operations</b> for big rewards. One of them unlocks a <b>super-heavy tank</b>!</div>
+        <div>📅 Finish <b>daily tasks</b> and open <b>supply crates</b> for bonus loot.</div>
+      </div>
+      ${next ? `<div class="lvlup" style="font-size:20px;color:${can ? '#9be36b' : 'var(--gold)'}">${can ? `You can research the ${next.name} right now!` : `Next up: ${next.name} (${next.cost.rp.toLocaleString()} RP)`}</div>` : ''}
+      <div class="row" style="margin-top:10px">${next ? '<button class="btn gold" id="hiGo">SHOW ME ▶</button>' : ''}<button class="btn" id="hiOk">LET\'S ROLL</button></div>`);
+    const go = $('#hiGo', m);
+    if (go) go.addEventListener('click', () => { m.remove(); this.view = 'research'; this.treeSel = next.id; this.render(); });
+    $('#hiOk', m).addEventListener('click', () => m.remove());
   }
   hide() { this.active = false; this.root.classList.remove('on'); this.root.innerHTML = ''; SDK.clearBanners(); }
 

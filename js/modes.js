@@ -416,9 +416,12 @@ class DuelMode extends Mode {
   playerSpawn() { return { x: 0, z: -150, yaw: 0 }; }
   setup() {
     const b = this.b;
-    const br = Math.max(this.br + 0.7, 2.7);
-    const heavies = Object.values(VEHICLES).filter((v) => v.type === 'heavy' && !v.reward).sort((a, c) => Math.abs(a.br - br) - Math.abs(c.br - br));
-    const def = heavies[0];
+    // the ace must be beatable: its side or rear has to be penetrable by our best gun
+    const bestPen = Math.max(...b.lineup.map((id) => Math.max(...VEHICLES[id].shells.filter((s) => !s.special || (profile.d.owned[id] && profile.d.owned[id].mods.shell)).map((s) => s.pen))));
+    const br = this.br + 0.5;
+    const pool = Object.values(VEHICLES).filter((v) => (v.type === 'heavy' || v.type === 'medium') && !v.reward && v.col >= 0 && Math.min(v.armor.hs, v.armor.hr) < bestPen * 0.9);
+    pool.sort((a, c) => (Math.abs(a.br - br) - (a.type === 'heavy' ? 0.4 : 0)) - (Math.abs(c.br - br) - (c.type === 'heavy' ? 0.4 : 0)));
+    const def = pool[0] || VEHICLES.v_badger;
     const P = b.world.points[1];
     this.ace = b.spawnBot(1, def.id, 0, { pos: { x: P.x + 10, z: P.z + 20, yaw: Math.PI }, lives: 0, skill: 0.78, name: 'Baron von Clank', crewHp: 120, role: 'tank' });
     this.ace.isTarget = true;

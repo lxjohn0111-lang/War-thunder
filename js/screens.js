@@ -168,6 +168,7 @@ export class Screens {
         <div class="reward xp"><b id="rwXp">0</b><small>Commander XP</small></div>
       </div>
       ${opNote}
+      ${res.crateEarned ? '<div class="lvlup" style="color:#ffb86b">📦 +1 SUPPLY CRATE! Open it in the hangar</div>' : ''}
       ${ups.map((u) => `<div class="lvlup">⭐ LEVEL ${u.level}! +${fmtNum(u.cr)} CR · +${fmtNum(u.rp)} RP${u.crate ? ' · +1 CRATE' : ''}</div>`).join('')}
       ${nextHtml}
       <div class="row" style="margin-top:12px">

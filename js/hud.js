@@ -442,11 +442,9 @@ export class HUD {
   }
 
   drawScoreboard(b) {
-    const rows = (team) => b.tanks.filter((t) => t.team === team && t.botSlot !== undefined || (t.team === team && t.isPlayer))
-      .reduce((acc, t) => { const key = t.slotKey || t.id; if (!acc.find((x) => (x.slotKey || x.id) === key)) acc.push(t); return acc; }, [])
-      .map((t) => { const s = b.slotStats(t); return s; })
+    const rows = (team) => b.slots.filter((s) => s.team === team)
       .sort((a, c) => c.score - a.score)
-      .map((s) => `<tr class="${s.player ? 'me' : ''} ${s.alive ? '' : 'dead'}"><td>${s.name}</td><td>${s.vehicle}</td><td>${s.kills}</td><td>${s.assists}</td><td>${s.caps}</td><td>${s.score}</td></tr>`).join('');
+      .map((s) => `<tr class="${s.player ? 'me' : ''} ${s.alive ? '' : 'dead'}"><td>${s.name}</td><td>${s.vehicle || '-'}</td><td>${s.kills}</td><td>${s.assists}</td><td>${s.caps}</td><td>${s.score}</td></tr>`).join('');
     const html = `<div class="sb-team ally"><h3>ALLIES</h3><table><tr><th>Player</th><th>Vehicle</th><th>K</th><th>A</th><th>Cap</th><th>Score</th></tr>${rows(0)}</table></div>
       <div class="sb-team enemy"><h3>ENEMIES</h3><table><tr><th>Player</th><th>Vehicle</th><th>K</th><th>A</th><th>Cap</th><th>Score</th></tr>${rows(1)}</table></div>`;
     if (html !== this._sb) { this.els.scoreboard.innerHTML = html; this._sb = html; }
