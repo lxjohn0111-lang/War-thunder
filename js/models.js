@@ -492,8 +492,9 @@ export function buildPlane(def, opts = {}) {
   const len = m.len, ws = m.wing;
   // fuselage (lathe)
   const pts = [];
-  const prof = [[0, 0.0], [0.15, 0.45], [0.3, 0.7], [0.55, 0.72], [0.8, 0.5], [1.0, 0.18]];
-  prof.forEach(([t, r]) => pts.push(new THREE.Vector2(r * (m.style === 'bomber' ? 1.3 : 1), (0.5 - t) * len)));
+  const prof = [[0, 0.02], [0.15, 0.45], [0.3, 0.7], [0.55, 0.72], [0.8, 0.5], [1.0, 0.18]];
+  // points ordered with increasing y so the lathe faces point outward
+  prof.slice().reverse().forEach(([t, r]) => pts.push(new THREE.Vector2(r * (m.style === 'bomber' ? 1.3 : 1), (0.5 - t) * len)));
   const fus = new THREE.LatheGeometry(pts, 12);
   fus.rotateX(Math.PI / 2);
   pb.add('paint', fus);

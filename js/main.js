@@ -76,7 +76,7 @@ class App {
     this.hitcam = new HitCam();
     this.screens = new Screens(this);
     input.attach(this.canvas);
-    if (this.isTouch) { input.setupTouch(document.body); input.showTouch(false); }
+    if (this.isTouch) { document.body.classList.add('touch'); input.setupTouch(document.body); input.showTouch(false); }
     input.onLockChange = (locked) => this.onLockChange(locked);
 
     // SDK events
@@ -206,6 +206,7 @@ class App {
 
   async toHangar() {
     this.screens.clear();
+    this.screens.showDeploy(false); this.deployPending = false;
     await SDK.requestMidgame();
     if (this.battle) { this.battle.dispose(); this.battle = null; }
     this.hud.show(false);

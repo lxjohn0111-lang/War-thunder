@@ -459,3 +459,13 @@ button { font-family: var(--head); cursor: pointer; border: none; color: var(--t
   .res-grid { grid-template-columns: repeat(2, 1fr); }
   .res-banner { font-size: 50px; }
 }
+
+/* touch layout: keep the thumbs' corners free */
+body.touch #minimapWrap { top: 64px; bottom: auto; right: 10px; transform: scale(0.55); transform-origin: right top; }
+body.touch #killfeed { right: auto; left: 74px; top: 12px; align-items: flex-start; transform: scale(0.85); transform-origin: left top; }
+body.touch #bl { top: 64px; bottom: auto; left: 10px; transform: scale(0.5); transform-origin: left top; }
+body.touch #hitcamFrame { right: 10px; bottom: auto; top: 200px; transform: scale(0.62); transform-origin: right top; }
+body.touch #bottomCenter { bottom: 6px; transform: translateX(-50%) scale(0.8); transform-origin: center bottom; }
+body.touch #abilities { display: none; }
+body.touch #objective { top: 130px; transform: scale(0.8); transform-origin: left top; }
+body.touch .ph-left, body.touch .ph-right { transform: translateY(-50%) scale(0.75); }

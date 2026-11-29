@@ -272,6 +272,14 @@ export class Battle {
       }
       if (this.mode.onPlayerHit) this.mode.onPlayerHit(r);
     }
+    if (tank === this.player && r.killed && r.entry) {
+      // kill cam: show the player exactly how they were knocked out
+      r.moduleList = this.ballistics.moduleList(tank).map((m) => ({ ...m }));
+      this.hitcam.show(r, 4.2);
+      const by = shooterSlot ? `${shooterSlot.name}'s ${shooter.def ? shooter.def.name : ''}` : 'enemy fire';
+      this.hud.showHitcam(true, `<b>KILL CAM</b> · ${r.ammoRack ? '💥 your ammo rack detonated' : 'crew knocked out'} · ${by} · ${r.pen} vs ${r.armor} mm`, r.modules, 'kill');
+      this.hitcamHideT = 4.2;
+    }
     if (tank === this.player) {
       if (r.type === 'ricochet' || r.type === 'nonpen') {
         this.stats.bounces++; profile.progressDaily('bounces');
