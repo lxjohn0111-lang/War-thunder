@@ -34,3 +34,40 @@ Jump straight into the fight. Every tank has real armour plates, a crew and modu
 - Left stick: drive
 - Drag on the right side: aim
 - On-screen buttons: fire, gunner sight, ammo, repair, artillery and air strike
+
+## Ad scenarios (for the CrazyGames submission form)
+
+**Midgame ads.** These are shown only at natural breaks, never during active play:
+- Game over (victory or defeat), before the results screen
+- When the player's tank is destroyed, while the "choose your next vehicle" screen is open
+- Between waves in Endless Assault
+- Before a battle starts (after pressing "To Battle!" or "Play" on a mission)
+- When returning from the results screen to the hangar
+- After opening a supply crate, claiming a daily task, or buying a vehicle
+
+Midgame ads are at least 3 minutes apart, and there are none in the first 3 minutes of a session. The game calls gameplayStop() before the ad and gameplayStart() after it. The game is paused and all audio is muted while an ad plays.
+
+**Rewarded ads.** They are always opt-in, with a "▶ AD" badge and a clearly stated reward. A reward is only granted when the ad finishes. If no ad is available the button shows "Ad unavailable" and the game carries on.
+1. Double the battle rewards (results screen)
+2. Backup vehicle when the lineup is used up (respawn screen)
+3. Respawn with a free air strike (respawn screen)
+4. Free artillery strike (pause menu, once per battle)
+5. Free supply crate (crate menu / Supply Depot)
+6. Double a supply crate's reward
+7. Double the daily login reward
+8. Free credits (Supply Depot)
+9. Free research points (Supply Depot)
+10. x2 research booster for 3 battles (Supply Depot)
+11. Unlock a camouflage for free (Camo tab)
+12. Install an upgrade for free (Upgrades tab)
+13. Research points toward a vehicle the player can't afford yet (Research tab)
+14. Credits toward a vehicle the player can't afford yet (Research tab)
+15. Double a daily task reward (Missions tab)
+
+Most rewarded ads have a cooldown (2 to 15 minutes) so they can't be spammed.
+
+**Banners** (standard sizes 728x90, 468x60 or 320x50, chosen to fit the screen):
+- The top of the hangar, between the side panels
+- The bottom of the results, respawn and pause screens
+
+Banners are never shown during active gameplay and are cleared as soon as a battle resumes. They never overlap game UI, since space is reserved for them. They refresh at most once every 60 seconds.
