@@ -45,7 +45,7 @@ Jump straight into the fight. Every tank has real armour plates, a crew and modu
 - When returning from the results screen to the hangar
 - After opening a supply crate, claiming a daily task, or buying a vehicle
 
-Midgame ads are at least 3 minutes apart, and there are none in the first 3 minutes of a session. The game calls gameplayStop() before the ad and gameplayStart() after it. The game is paused and all audio is muted while an ad plays.
+Ad frequency is controlled by the CrazyGames SDK. The game calls gameplayStop() before the ad and gameplayStart() after it. The game is paused and all audio is muted while an ad plays.
 
 **Rewarded ads.** They are always opt-in, with a "▶ AD" badge and a clearly stated reward. A reward is only granted when the ad finishes. If no ad is available the button shows "Ad unavailable" and the game carries on.
 1. Double the battle rewards (results screen)

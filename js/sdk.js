@@ -13,7 +13,7 @@ class CrazySDK {
     this.env = 'none';
     this.adPlaying = false;
     this.gameplayActive = false;
-    this.lastMidgameAt = 0;
+    this.lastMidgameAt = -Infinity;
     this.listeners = { adStart: [], adEnd: [], settings: [], auth: [] };
     this.settings = { muteAudio: false, disableChat: false };
     this.user = null;
@@ -81,7 +81,9 @@ class CrazySDK {
 
   // -------------------------------------------------- ads
   // midgame ads are rate limited (CrazyGames asks for ≥ 3 min spacing)
-  canShowMidgame() { return this.ready && performance.now() - this.lastMidgameAt > 180000; }
+  // CrazyGames enforces the real ad frequency on its side, so we request a midgame at
+  // every natural break; this only stops two requests firing for the same break.
+  canShowMidgame() { return this.ready && !this.adPlaying && performance.now() - this.lastMidgameAt > 8000; }
 
   requestMidgame() {
     return new Promise((resolve) => {
@@ -113,11 +115,12 @@ class CrazySDK {
       if (this.adPlaying) { this.adPlaying = false; this.emit('adEnd'); }
       resolve(ok);
     };
+    console.info('[SDK] requestAd', type);
     try {
       this.sdk.ad.requestAd(type, {
-        adStarted: () => { this.adPlaying = true; this.emit('adStart'); },
-        adFinished: () => finish(true),
-        adError: (err) => { console.info('[SDK] ad error', err); finish(false); },
+        adStarted: () => { console.info('[SDK] ad started', type); this.adPlaying = true; this.emit('adStart'); },
+        adFinished: () => { console.info('[SDK] ad finished', type); finish(true); },
+        adError: (err) => { console.info('[SDK] ad error', type, err); finish(false); },
       });
     } catch (e) {
       finish(false);
