@@ -87,14 +87,16 @@ export class Screens {
     const o = this.overlay(`
       <h2>PAUSED</h2>
       <button class="btn gold" id="psResume">RESUME</button>
-      ${this.app.battle && this.app.battle.mode.skip && this.app.battle.mode.step < 9 ? '<button class="btn blue" id="psSkip">SKIP TUTORIAL ⏭</button>' : ''}
+      ${this.app.battle && this.app.battle.mode.skipAll ? '<button class="btn blue" id="psStep">NEXT TUTORIAL STEP ⏭</button><button class="btn blue" id="psSkip">SKIP WHOLE TUTORIAL</button>' : ''}
       ${this.app.battle && !this.app.battle.adArtyGranted && !this.app.battle.mode.noAbilities ? ads.btn('arty', '💣 FREE ARTILLERY STRIKE', 'gold') : ''}
       <button class="btn" id="psSettings">SETTINGS</button>
       <button class="btn" id="psControls">CONTROLS</button>
       <button class="btn red" id="psLeave">LEAVE BATTLE</button>`, 'pause');
     ads.showBanner('bottom');
     const sk = $('#psSkip', o);
-    if (sk) sk.addEventListener('click', () => { this.app.battle.mode.skip(); this.app.resume(); });
+    if (sk) sk.addEventListener('click', () => { this.app.resume(); this.app.battle.mode.skipAll(); });
+    const st = $('#psStep', o);
+    if (st) st.addEventListener('click', () => { this.app.battle.mode.skipStep(); this.app.resume(); });
     ads.bind(o, { arty: (btn) => { const bt = this.app.battle; bt.freeStrikes.arty++; bt.adArtyGranted = true; btn.textContent = '✔ FREE BARRAGE READY [Q]'; audio.coin(); } });
     $('#psResume', o).addEventListener('click', () => this.app.resume());
     $('#psSettings', o).addEventListener('click', () => this.showSettings());

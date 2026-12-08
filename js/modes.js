@@ -149,7 +149,8 @@ class TutorialMode extends Mode {
     const b = this.b;
     this.zone = b.addZone(b.world.points[1], { locked: true });
     b.hideUnusedPoints();
-    b.hud.onSkipTutorial = () => this.skip();
+    b.hud.onSkipTutorial = () => this.skipAll();
+    b.hud.onSkipStep = () => this.skipStep();
     // beacon
     const g = new THREE.CylinderGeometry(2.5, 2.5, 60, 20, 1, true);
     this.beacon = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false }));
@@ -264,7 +265,7 @@ class TutorialMode extends Mode {
   update(dt) {
     const b = this.b, tk = b.player;
     if (b.ended || this.step < 0 || !tk) return;
-    if (b.app.input.hit('KeyK') && this.step < 9) { this.skip(); return; } // keyboard shortcut for "Skip tutorial"
+    if (b.app.input.hit('KeyK')) { this.skipStep(); return; } // K: skip the current step (works on every step)
     const i = this.step;
     if (i === 0) {
       this.lookAcc += Math.abs(b.app.input.mouse.dx) + Math.abs(b.app.input.mouse.dy) + Math.abs(b.app.input.touch.look.dx) * 0.5;
@@ -296,17 +297,38 @@ class TutorialMode extends Mode {
     if (this.nextT > 0) { this.nextT -= dt; if (this.nextT <= 0) this.next(); }
   }
   delayNext(t) { if (!(this.nextT > 0)) this.nextT = t; }
-  skip() {
-    if (this.step >= 9) return;
-    const b = this.b;
-    for (const t of b.tanks) if (t.team === 1 && t.alive) { t.alive = false; t.removeFromScene(); t.removed = true; }
-    this.zone.locked = false;
-    this.setBeacon(null);
-    this.step = 8;
+  clearEnemies() {
+    for (const t of this.b.tanks) if (t.team === 1 && !t.removed) { t.alive = false; t.removeFromScene(); t.removed = true; if (t.slot) t.slot.alive = false; }
+  }
+  // finish the current step (cleaning up its targets) and move on to the next one
+  skipStep() {
+    const b = this.b, tk = b.player;
+    if (b.ended || this.step < 0) return;
     this.nextT = 0;
+    this.skipped = true;
+    const i = this.step;
+    if (i >= 9) { this.finish('Boot Camp complete! Welcome to the front.'); return; }
+    this.setBeacon(null);
+    if (i === 2 || i === 4 || i === 5 || i === 8) this.clearEnemies();
+    if (i === 6 && tk) { for (const m of Object.values(tk.modules)) m.hp = m.max; tk.repairing = 0; }
+    if (i === 7) { this.zone.locked = false; this.zone.progress = 100; this.zone.owner = 0; b.updateZoneVisuals(); }
+    if (i === 8) this.artyUsed = true;
     this.next();
   }
+  // leave the tutorial entirely
+  skipAll() {
+    if (this.b.ended) return;
+    this.skipped = true;
+    this.finish('Boot Camp skipped. Welcome to the front!');
+  }
+  finish(reason) {
+    this.clearEnemies();
+    this.setBeacon(null);
+    this.b.hud.setTutorial(null);
+    this.b.endBattle(0, reason);
+  }
   stars(res) {
+    if (this.skipped) return 1;
     let s = 1;
     if (res.stats.deaths === 0) s++;
     if (res.time < 360) s++;

@@ -214,7 +214,9 @@ button { font-family: var(--head); cursor: pointer; border: none; color: var(--t
 .tu-text { font-size: 16px; margin: 4px 0 6px; line-height: 1.35; }
 .tu-keys .k { font-size: 16px; padding: 3px 10px; }
 .tu-prog { margin-top: 4px; font-family: var(--head); color: #9fe8ff; min-height: 18px; }
-.tu-skip { position: absolute; right: 10px; bottom: -32px; background: rgba(0,0,0,0.55); font-size: 13px; padding: 4px 10px; border-radius: 10px; }
+.tu-btns { position: absolute; right: 10px; bottom: -34px; display: flex; gap: 6px; }
+.tu-next, .tu-skip { background: rgba(0,0,0,0.6); font-size: 13px; padding: 4px 10px; border-radius: 10px; border: 2px solid var(--ink); }
+.tu-next { color: var(--gold); }
 
 #scoreboard { left: 50%; top: 50%; transform: translate(-50%, -50%) scale(var(--s)); display: flex; gap: 14px; }
 .sb-team { background: var(--panel); border: 3px solid var(--ink); border-radius: 16px; padding: 10px 14px; min-width: 360px; }
@@ -257,7 +259,7 @@ body.touch.hc-on #bl { opacity: 0; }
 body.touch #medals { top: auto; bottom: calc(4vmin + var(--tb, 50px) * 2.6 + 12px); left: 4vmin; transform-origin: 0 100%; }
 body.touch #toasts { bottom: calc(120px * var(--s)); }
 body.touch #tutorial { top: calc(56px * var(--s)); }
-body.touch .tu-skip { bottom: auto; top: -2px; right: -8px; transform: translateY(-100%); }
+body.touch .tu-btns { bottom: auto; top: -4px; right: -8px; transform: translateY(-100%); }
 body.touch #hitText { top: 60%; }
 body.touch #scoreboard { top: 52%; }
 body.touch #artyHint { top: auto; bottom: calc(110px * var(--s)); }
@@ -570,8 +572,8 @@ body.portrait .offers { grid-template-columns: 1fr 1fr; }
 .btn.ad.small::before { top: -10px; right: -8px; font-size: 9px; padding: 0 4px; }
 .m-icon.gift { animation: battlePulse 1.4s infinite; }
 .m-icon.gift .cnt { background: var(--green); color: var(--ink); font-family: var(--head); }
-body.touch .tu-skip .k { display: none; }
-.tu-skip .k { font-size: 11px; padding: 0 5px; box-shadow: 0 2px 0 #9a9284; }
+body.touch .tu-next .k { display: none; }
+.tu-next .k { font-size: 11px; padding: 0 5px; box-shadow: 0 2px 0 #9a9284; }
 
 /* tighter menu widths: only the active tab keeps its label */
 body.vtight .m-tab:not(.on) span { display: none; }
