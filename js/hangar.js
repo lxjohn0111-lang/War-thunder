@@ -8,6 +8,7 @@ import { VEHICLES, PLANES, NATIONS, NATION_ORDER, TYPE_INFO, SHELLS, MODS, MOD_O
 import { profile } from './save.js';
 import { audio } from './audio.js';
 import { SDK } from './sdk.js';
+import { ads } from './ads.js';
 import { buildTank, buildPlane, treeGeometries } from './models.js';
 import { toon, camoTexture, GRAD3, withOutline } from './toon.js';
 
@@ -172,7 +173,7 @@ export class Hangar {
     if (go) go.addEventListener('click', () => { m.remove(); this.view = 'research'; this.treeSel = next.id; this.render(); });
     $('#hiOk', m).addEventListener('click', () => m.remove());
   }
-  hide() { this.active = false; this.root.classList.remove('on'); this.root.innerHTML = ''; SDK.clearBanners(); }
+  hide() { ads.hideBanner('top'); this.active = false; this.root.classList.remove('on'); this.root.innerHTML = ''; SDK.clearBanners(); }
 
   render() {
     const d = profile.d;
@@ -189,14 +190,18 @@ export class Hangar {
         <div class="m-lvl"><div class="badge">${d.level}</div><div class="m-xp"><small>COMMANDER</small><div class="xpbar"><div style="width:${clamp(d.xp / lvlNeed * 100, 0, 100)}%"></div></div><small>${fmtNum(d.xp)} / ${fmtNum(lvlNeed)} XP</small></div></div>
         <div class="m-cur cr">🪙 ${fmtNum(d.credits)}</div>
         <div class="m-cur rp">🔬 ${fmtNum(d.rp)}</div>
+        <button class="m-icon gift" id="mDepot" title="Free rewards">🎁${ads.anyDepotReady() ? '<span class="cnt">FREE</span>' : ''}</button>
         <button class="m-icon" id="mCrate" title="Supply crates">📦${d.crates ? `<span class="cnt">${d.crates}</span>` : ''}</button>
         <button class="m-icon" id="mSettings" title="Settings">⚙️</button>
       </div>
       <div class="m-view view-${this.view}" id="mView"></div>`;
     $$('.m-tab', this.root).forEach((b) => b.addEventListener('click', () => { audio.click(); this.view = b.dataset.v; this.render(); }));
     $('#mCrate', this.root).addEventListener('click', () => this.crateMenu());
+    $('#mDepot', this.root).addEventListener('click', () => { audio.click(); this.app.screens.supplyDepot(() => this.render()); });
     $('#mSettings', this.root).addEventListener('click', () => { audio.click(); this.app.screens.showSettings(); });
     const v = $('#mView', this.root);
+    // banner only on the hangar view, where it sits between the side columns
+    if (this.view === 'hangar' && this.active) ads.showBanner('top'); else ads.hideBanner('top');
     if (this.view === 'hangar') this.renderHangar(v);
     else if (this.view === 'research') this.renderResearch(v);
     else if (this.view === 'mods') this.renderMods(v);
@@ -389,7 +394,15 @@ export class Hangar {
     else if (res) action = `<button class="btn gold small" id="tdBuy" ${d.credits < x.cost.cr ? 'disabled' : ''}>BUY 🪙 ${fmtNum(x.cost.cr)}</button>`;
     else if (avail) action = `<button class="btn blue small" id="tdRes" ${d.rp < x.cost.rp ? 'disabled' : ''}>RESEARCH 🔬 ${fmtNum(x.cost.rp)}</button>`;
     else action = `<div class="vi-sub">🔒 Requires: <b>${(VEHICLES[x.prereq] || PLANES[x.prereq]).name}</b></div>`;
+    const needRp = !owned && !res && avail && d.rp < x.cost.rp ? Math.min(x.cost.rp - d.rp, 1500 + d.level * 200) : 0;
+    const needCr = !owned && res && d.credits < x.cost.cr ? Math.min(x.cost.cr - d.credits, 2500 + d.level * 400) : 0;
+    if (needRp) action += ads.btn('research', `+${fmtNum(needRp)} RP`, 'gold small');
+    if (needCr) action += ads.btn('buy', `+${fmtNum(needCr)} CR`, 'gold small');
     det.innerHTML = `${this.vehicleInfo(id)}<div class="row" style="margin-top:8px">${action}</div>`;
+    ads.bind(det, {
+      research: () => { profile.addRP(needRp); audio.levelUp(); this.toastBig(`+${fmtNum(needRp)} RP`); this.render(); if (modal) { modal.remove(); this.treeDetail(id); } },
+      buy: () => { profile.addCredits(needCr); audio.levelUp(); this.toastBig(`+${fmtNum(needCr)} CR`); this.render(); if (modal) { modal.remove(); this.treeDetail(id); } },
+    });
     const bind = (sel, fn) => { const b = $(sel, det); if (b) b.addEventListener('click', fn); };
     const close = () => { if (modal) modal.remove(); };
     bind('#tdRes', () => { if (profile.research(id)) { close(); audio.levelUp(); this.app.screens.confetti(); this.toastBig(`${x.name} RESEARCHED!`); this.render(); } });
@@ -397,6 +410,7 @@ export class Hangar {
       if (profile.buy(id)) {
         close(); audio.levelUp(); SDK.happytime(); this.app.screens.confetti();
         this.toastBig(`${x.name} PURCHASED!`);
+        setTimeout(() => this.app.midgame('purchase'), 1800);
         if (VEHICLES[id]) { this.setVehicle(id); }
         this.render();
       }
@@ -425,13 +439,14 @@ export class Hangar {
       const cost = Math.round(m.base * rankMul / 50) * 50;
       const has = owned.mods[k];
       const sp = k === 'shell' ? x.shells.find((s) => s.special) : null;
-      return `<div class="mod-card ${has ? 'owned' : ''}"><div class="mi">${m.icon}</div><div class="mt"><div class="mn">${m.name}</div><p>${sp ? `Unlocks ${SHELLS[sp.type].long} (${sp.pen}mm pen).` : m.desc}</p></div>${has ? '<div class="inst">✔</div>' : `<button class="btn gold small" data-mod="${k}" data-cost="${cost}" ${profile.d.credits < cost ? 'disabled' : ''}>🪙 ${fmtNum(cost)}</button>`}</div>`;
+      return `<div class="mod-card ${has ? 'owned' : ''}"><div class="mi">${m.icon}</div><div class="mt"><div class="mn">${m.name}</div><p>${sp ? `Unlocks ${SHELLS[sp.type].long} (${sp.pen}mm pen).` : m.desc}</p></div>${has ? '<div class="inst">✔</div>' : `<div class="mbtns"><button class="btn gold small" data-mod="${k}" data-cost="${cost}" ${profile.d.credits < cost ? 'disabled' : ''}>🪙 ${fmtNum(cost)}</button>${ads.btn('mod', 'FREE', 'blue small').replace('data-rw="mod"', `data-rw="mod" data-k="${k}"`)}</div>`}</div>`;
     }).join('');
     v.innerHTML = `<div class="h-left">${this.nationTabs()}${this.vehicleInfo(id)}</div><div class="grid-view"><div class="box" style="margin-bottom:10px"><h4>UPGRADES · ${x.name}</h4><div style="font-size:12px;color:var(--dim)">Permanent upgrades for this vehicle. Installed instantly.</div></div><div class="mod-grid">${cards}</div></div>`;
     this.bindNationTabs(v);
     $$('[data-mod]', v).forEach((b) => b.addEventListener('click', () => {
       if (profile.buyMod(id, b.dataset.mod, parseInt(b.dataset.cost, 10))) { audio.levelUp(); this.toastBig(`${MODS[b.dataset.mod].name} INSTALLED!`); this.render(); }
     }));
+    ads.bind(v, { mod: (b) => { owned.mods[b.dataset.k] = true; audio.levelUp(); this.toastBig(`${MODS[b.dataset.k].name} INSTALLED!`); this.render(); } });
   }
 
   // ------------------------------------------------------------ camo view
@@ -447,7 +462,7 @@ export class Hangar {
       const tex = camoTexture(k, nat.color, nat.color2);
       const url = tex.image.toDataURL();
       const lock = c.lvl && profile.d.level < c.lvl;
-      return `<div class="camo-card ${owned.camo === k ? 'on' : ''}"><div class="sw" style="background-image:url(${url})"></div><div class="mn">${c.name}</div>${owned.camo === k ? '<div class="eq">EQUIPPED</div>' : has ? `<button class="btn green small" data-apply="${k}">APPLY</button>` : lock ? `<div class="eq lockd">🔒 Lv ${c.lvl}</div>` : `<button class="btn gold small" data-buy="${k}" ${profile.d.credits < c.cost ? 'disabled' : ''}>🪙 ${fmtNum(c.cost)}</button>`}</div>`;
+      return `<div class="camo-card ${owned.camo === k ? 'on' : ''}"><div class="sw" style="background-image:url(${url})"></div><div class="mn">${c.name}</div>${owned.camo === k ? '<div class="eq">EQUIPPED</div>' : has ? `<button class="btn green small" data-apply="${k}">APPLY</button>` : lock ? `<div class="eq lockd">🔒 Lv ${c.lvl}</div>` : `<div class="mbtns"><button class="btn gold small" data-buy="${k}" ${profile.d.credits < c.cost ? 'disabled' : ''}>🪙 ${fmtNum(c.cost)}</button>${k !== 'gold' ? ads.btn('camo', 'FREE', 'blue small').replace('data-rw="camo"', `data-rw="camo" data-k="${k}"`) : ''}</div>`}</div>`;
     }).join('');
     v.innerHTML = `<div class="h-left">${this.nationTabs()}${this.vehicleInfo(id)}</div><div class="grid-view"><div class="box" style="margin-bottom:10px"><h4>CAMOUFLAGE · ${x.name}</h4><div style="font-size:12px;color:var(--dim)">Look good while you rumble. Crates can drop free camos.</div></div><div class="camo-grid">${cards}</div></div>`;
     this.bindNationTabs(v);
@@ -456,6 +471,7 @@ export class Hangar {
       const k = b.dataset.buy; const c = CAMOS[k];
       if (profile.d.credits >= c.cost) { profile.addCredits(-c.cost); owned.camos[k] = true; owned.camo = k; profile.save(); audio.levelUp(); this.setVehicle(id); this.render(); }
     }));
+    ads.bind(v, { camo: (b) => { owned.camos[b.dataset.k] = true; owned.camo = b.dataset.k; audio.levelUp(); this.setVehicle(id); this.render(); } });
   }
 
   // ------------------------------------------------------------ missions view
@@ -469,7 +485,7 @@ export class Hangar {
     }).join('');
     const sel = OPERATIONS.find((o) => o.id === this.opSel);
     const si = OPERATIONS.indexOf(sel);
-    const dailies = (d.daily ? d.daily.tasks : []).map((t, i) => `<div class="daily ${t.claimed ? 'done' : ''}"><div class="drow"><span>${t.text}</span>${t.claimed ? '<b>✔</b>' : t.progress >= t.n ? `<button class="btn green small" data-claim="${i}">CLAIM</button>` : `<b>${t.progress}/${t.n}</b>`}</div><div class="db"><div style="width:${t.progress / t.n * 100}%"></div></div></div>`).join('');
+    const dailies = (d.daily ? d.daily.tasks : []).map((t, i) => `<div class="daily ${t.claimed ? 'done' : ''}"><div class="drow"><span>${t.text}</span>${t.claimed ? '<b>✔</b>' : t.progress >= t.n ? `<span class="mbtns"><button class="btn green small" data-claim="${i}">CLAIM</button>${ads.btn('daily2', 'x2', 'blue small').replace('data-rw="daily2"', `data-rw="daily2" data-i="${i}"`)}</span>` : `<b>${t.progress}/${t.n}</b>`}</div><div class="db"><div style="width:${t.progress / t.n * 100}%"></div></div></div>`).join('');
     v.innerHTML = `<div class="ops-view"><div class="ops-map"><h4 class="ops-title">OPERATIONS</h4><div class="ops-list">${ops}</div></div>
       <div class="ops-side">
         <div class="box"><h4>${sel.name.toUpperCase()}</h4><div style="font-size:13px;margin-bottom:6px">${sel.brief}</div>
@@ -486,7 +502,8 @@ export class Hangar {
       if (sel.kind === 'tutorial') this.app.startBattle({ mode: 'tutorial', map: 'clover', lineup: lu, nation: d.nation, opId: sel.id });
       else this.app.startBattle({ mode: 'op', opId: sel.id, map: sel.map, lineup: lu, nation: d.nation });
     });
-    $$('[data-claim]', v).forEach((b) => b.addEventListener('click', () => { const r = profile.claimDaily(parseInt(b.dataset.claim, 10)); if (r) { audio.levelUp(); this.toastBig(`+${fmtNum(r.cr)} CR · +${fmtNum(r.rp)} RP · +📦`); this.render(); } }));
+    $$('[data-claim]', v).forEach((b) => b.addEventListener('click', () => { const r = profile.claimDaily(parseInt(b.dataset.claim, 10)); if (r) { audio.levelUp(); this.toastBig(`+${fmtNum(r.cr)} CR · +${fmtNum(r.rp)} RP · +📦`); this.render(); setTimeout(() => this.app.midgame('daily'), 1500); } }));
+    ads.bind(v, { daily2: (b) => { const r = profile.claimDaily(parseInt(b.dataset.i, 10)); if (r) { profile.addCredits(r.cr); profile.addRP(r.rp); audio.levelUp(); this.toastBig(`x2! +${fmtNum(r.cr * 2)} CR · +${fmtNum(r.rp * 2)} RP · +📦`); this.render(); } } });
   }
 
   // ------------------------------------------------------------ profile view
@@ -504,17 +521,9 @@ export class Hangar {
     audio.click();
     const d = profile.d;
     if (d.crates > 0) { this.app.screens.openCrate(() => this.render()); return; }
-    const now = Date.now();
-    const ready = !d.lastAdCrate || now - d.lastAdCrate > 10 * 60 * 1000;
     const m = this.app.screens.modal(`<h2>SUPPLY CRATES</h2><div class="crate" style="animation:none">📦</div><p>Earn crates every 3 battles, from daily tasks and every 3 commander levels.</p><p>Next battle crate in <b style="color:var(--gold)">${d.battlesToCrate}</b> battle${d.battlesToCrate > 1 ? 's' : ''}.</p>
-      <div class="row">${ready ? '<button class="btn gold ad" id="crAd">FREE CRATE</button>' : `<button class="btn" disabled>Free crate in ${Math.ceil((10 * 60 * 1000 - (now - d.lastAdCrate)) / 60000)} min</button>`}<button class="btn" id="crClose">CLOSE</button></div>`);
+      <div class="row">${ads.btn('crate', 'FREE CRATE', 'gold')}<button class="btn" id="crClose">CLOSE</button></div>`);
     $('#crClose', m).addEventListener('click', () => m.remove());
-    const ad = $('#crAd', m);
-    if (ad) ad.addEventListener('click', async () => {
-      ad.disabled = true;
-      const ok = await this.app.rewarded();
-      if (ok) { d.crates++; d.lastAdCrate = Date.now(); profile.save(); m.remove(); this.app.screens.openCrate(() => this.render()); }
-      else { ad.textContent = 'AD UNAVAILABLE'; }
-    });
+    ads.bind(m, { crate: () => { d.crates++; m.remove(); this.app.screens.openCrate(() => this.render()); } });
   }
 }

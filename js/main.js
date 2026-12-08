@@ -15,6 +15,7 @@ import { Hangar } from './hangar.js';
 import { Screens } from './screens.js';
 import { VEHICLES, PLANES, OPERATIONS, MAP_ORDER } from './data.js';
 import { buildTank, buildPlane } from './models.js';
+import { ads } from './ads.js';
 import { $, el } from './utils.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -75,6 +76,7 @@ class App {
     this.hud.show(false);
     this.hitcam = new HitCam();
     this.screens = new Screens(this);
+    ads.init(this);
     input.attach(this.canvas);
     if (this.isTouch) { document.body.classList.add('touch'); input.setupTouch(document.body); input.showTouch(false); }
     input.onLockChange = (locked) => this.onLockChange(locked);
@@ -123,8 +125,11 @@ class App {
     const W = innerWidth, H = innerHeight;
     const portrait = H > W * 1.1;
     const cl = (v, a, b) => Math.max(a, Math.min(b, v));
-    const s = (W >= 1150 && H >= 700) ? 1 : cl(Math.min(W / 1280, H / 720) * 1.08, 0.6, 1);
-    const ms = portrait ? cl(W / 560, 0.62, 1) : cl(Math.min(W / 1200, H / 560), 0.7, 1);
+    const ui = { small: 0.88, normal: 1, large: 1.15 }[(profile.d && profile.d.settings.uiSize) || 'normal'] || 1;
+    // HUD grows with the screen (Chromebooks / big monitors) and never drops below phone-readable size
+    const s = cl(Math.min(W / 1100, H / 620) * ui, 0.68, 1.6);
+    // menus are designed for a 1024x576 canvas and zoomed to fill the screen
+    const ms = portrait ? cl((W / 520) * ui, 0.7, 1.4) : cl(Math.min(W / 1024, H / 576) * ui, 0.75, 2);
     const r = document.documentElement.style;
     r.setProperty('--s', s.toFixed(3));
     r.setProperty('--ms', ms.toFixed(3));
@@ -132,6 +137,7 @@ class App {
     b.toggle('portrait', portrait);
     b.toggle('vshort', H / ms < 640);
     b.toggle('vnarrow', W / ms < 1300);
+    b.toggle('vtight', W / ms < 1250);
     b.toggle('short', H < 520);
     this.updateRotateHint();
   }
@@ -148,6 +154,7 @@ class App {
 
   resize() {
     this.updateUIScale();
+    ads.relayout();
     this.width = innerWidth; this.height = innerHeight;
     const dprCap = this.quality === 'high' ? 1.5 : this.quality === 'medium' ? 1.25 : 1;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, dprCap));
@@ -165,7 +172,10 @@ class App {
       Object.assign(curtain.style, { position: 'fixed', inset: 0, zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(circle at 50% 40%, #2c4a6e 0%, #142030 70%)' });
       document.body.appendChild(curtain);
       await nextFrame(); await nextFrame();
+      // break between menus and the next battle
+      await this.midgame('battle-start');
     }
+    ads.hideAll();
     if (this.hangar) this.hangar.hide();
     this.screens.clear();
     if (this.battle) { this.battle.dispose(); this.battle = null; }
@@ -228,7 +238,8 @@ class App {
     this.screens.showDeploy(false);
     this.state = 'results';
     this.updateRotateHint();
-    this.screens.showResults(res, () => this.toHangar());
+    // game over is the natural spot for a midgame ad, before the rewards screen
+    this.midgame('game-over').then(() => this.screens.showResults(res, () => this.toHangar()));
   }
 
   leaveBattle() {
@@ -242,7 +253,8 @@ class App {
   async toHangar() {
     this.screens.clear();
     this.screens.showDeploy(false); this.deployPending = false;
-    await SDK.requestMidgame();
+    ads.hideAll();
+    await this.midgame('to-hangar');
     if (this.battle) { this.battle.dispose(); this.battle = null; }
     this.hud.show(false);
     if (!this.hangar) this.hangar = new Hangar(this);
@@ -255,6 +267,7 @@ class App {
     this.expectUnlock = true;
     if (b.mode.autoRespawn) { b.respawn(b.lineup[0]); this.relock(); return; }
     this.screens.showRespawn(b);
+    this.midgame('respawn'); // the player is out of action: natural break
   }
 
   // ------------------------------------------------------------ pause & lock
@@ -274,12 +287,23 @@ class App {
   resume() {
     this.paused = false;
     this.screens.clear();
+    ads.hideAll();
     SDK.gameplayStart();
     this.relock();
   }
   relock() {
     this.expectUnlock = false;
     if (!this.isTouch) input.lock();
+  }
+
+  // midgame ad at a natural break; gameplay is stopped around it
+  async midgame(where = '') {
+    if (!SDK.canShowMidgame()) return false;
+    const inBattle = this.state === 'battle';
+    if (inBattle) SDK.gameplayStop();
+    const ok = await SDK.requestMidgame();
+    if (inBattle && this.state === 'battle' && !this.paused && this.battle && !this.battle.ended && this.battle.state !== 'dead') SDK.gameplayStart();
+    return ok;
   }
 
   rewarded() {
@@ -371,6 +395,7 @@ class App {
 
 const app = new App();
 window.__app = app;
+window.__sdk = SDK; // handy for debugging ads in the console
 // keep the viewer's progress across live updates of the hosted page (Claude artifacts)
 const hot = window.claude && window.claude.hot;
 const start = (data) => {

@@ -98,7 +98,11 @@ class CrazySDK {
         // Standalone build: grant the reward so the feature still works.
         return resolve(true);
       }
-      this._ad('rewarded', resolve);
+      this._ad('rewarded', (ok) => {
+        // never follow a rewarded ad straight away with a midgame ad
+        if (ok) this.lastMidgameAt = performance.now();
+        resolve(ok);
+      });
     });
   }
 
@@ -137,10 +141,14 @@ class CrazySDK {
     try { localStorage.setItem(LS_PREFIX + key, value); } catch (e) { /* ignore */ }
   }
 
-  // -------------------------------------------------- banners (hangar only)
+  // -------------------------------------------------- banners (menus only)
+  requestBanner(id, width, height) {
+    this._call(() => this.sdk.banner.requestBanner({ id, width, height }));
+  }
   showBanner(containerId) {
     this._call(() => this.sdk.banner.requestResponsiveBanner(containerId));
   }
+  clearBanner(id) { this._call(() => this.sdk.banner.clearBanner(id)); }
   clearBanners() { this._call(() => this.sdk.banner.clearAllBanners()); }
 
   _call(fn) {

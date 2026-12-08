@@ -61,7 +61,7 @@ export class HUD {
         <div class="ph-right"><div>🔫 GUNS <span class="k">LMB</span></div><div>🚀 <b id="phRkt">0</b> <span class="k">RMB</span></div><div>💣 <b id="phBmb">0</b> <span class="k">SPACE</span></div><div class="dim">Return <span class="k">J</span></div></div>
         <div class="ph-fuel"><div class="ph-fuel-fill"></div><span>FUEL</span></div>
       </div>
-      <div id="tutorial" class="hidden"><div class="tu-step"></div><div class="tu-text"></div><div class="tu-keys"></div><div class="tu-prog"></div><button class="tu-skip">Skip tutorial ⏭</button></div>
+      <div id="tutorial" class="hidden"><div class="tu-step"></div><div class="tu-text"></div><div class="tu-keys"></div><div class="tu-prog"></div><button class="tu-skip">Skip tutorial ⏭ <span class="k">K</span></button></div>
       <div id="scoreboard" class="hidden"></div>
       <div id="waypoint" class="hidden"><div class="wp-ic">▼</div><div class="wp-t"></div></div>
       <div id="artyHint" class="hidden">💣 Aim the barrage &nbsp; <span class="k">LMB</span> confirm &nbsp; <span class="k">RMB</span> cancel</div>

@@ -264,6 +264,7 @@ class TutorialMode extends Mode {
   update(dt) {
     const b = this.b, tk = b.player;
     if (b.ended || this.step < 0 || !tk) return;
+    if (b.app.input.hit('KeyK') && this.step < 9) { this.skip(); return; } // keyboard shortcut for "Skip tutorial"
     const i = this.step;
     if (i === 0) {
       this.lookAcc += Math.abs(b.app.input.mouse.dx) + Math.abs(b.app.input.mouse.dy) + Math.abs(b.app.input.touch.look.dx) * 0.5;
@@ -375,6 +376,7 @@ class AssaultMode extends Mode {
       this.breakT = 10;
       b.hud.announce(`WAVE ${this.wave} CLEARED`, 'Repair & resupply – next wave in 10s', '#6fc8ff');
       b.addScore(50 + this.wave * 10, `Wave ${this.wave} cleared`, 'cap');
+      b.app.midgame('wave'); // natural break between waves
       b.sp += 80;
       // revive allies & refill player
       for (const s of this.allies) if (!s.alive) { const z = this.zone; b.spawnBot(0, b.pickVehicle(this.br, ['medium', 'heavy']), 0, { pos: { x: z.x + rand(-15, 15), z: z.z - 25, yaw: 0 }, slot: s, skill: 0.55 }); }

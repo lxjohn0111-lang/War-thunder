@@ -7,13 +7,14 @@ import { profile } from './save.js';
 import { audio } from './audio.js';
 import { SDK } from './sdk.js';
 import { input } from './input.js';
+import { ads } from './ads.js';
 
 export class Screens {
   constructor(app) {
     this.app = app;
     this.root = $('#screens');
   }
-  clear() { this.root.innerHTML = ''; }
+  clear() { this.root.innerHTML = ''; ads.hideBanner('bottom'); }
   overlay(html, cls = '') {
     this.clear();
     const o = el('div', 'overlay', `<div class="panel ${cls}">${html}</div>`);
@@ -54,17 +55,16 @@ export class Screens {
       <div class="sub">${avail.length ? 'Back into the fight, commander!' : 'Your lineup is exhausted.'}</div>
       <div class="veh-cards">${cards}</div>
       <div class="row">
-        ${canBackup ? '<button class="btn gold ad" id="rsBackup">BACKUP VEHICLE</button>' : ''}
+        ${canBackup ? ads.btn('backup', 'BACKUP VEHICLE', 'gold') : ''}
+        ${avail.length && !b.adAirGranted ? ads.btn('airstrike', '✈️ RESPAWN WITH A FREE AIR STRIKE', 'blue small') : ''}
         ${avail.length === 0 ? '<button class="btn" id="rsSpec">SPECTATE</button>' : ''}
         <button class="btn red small" id="rsLeave">LEAVE BATTLE</button>
       </div>`, 'respawn');
-    $$('.vcard', o).forEach((c) => c.addEventListener('click', () => { if (c.classList.contains('used')) return; this.clear(); b.respawn(c.dataset.id); this.app.relock(); }));
-    const bk = $('#rsBackup', o);
-    if (bk) bk.addEventListener('click', async () => {
-      bk.disabled = true;
-      const ok = await this.app.rewarded();
-      if (ok) { this.clear(); b.respawn(b.lineup[0], true); this.app.relock(); }
-      else { bk.disabled = false; bk.textContent = 'AD UNAVAILABLE'; }
+    ads.showBanner('bottom');
+    $$('.vcard', o).forEach((c) => c.addEventListener('click', () => { if (c.classList.contains('used')) return; this.clear(); ads.hideAll(); b.respawn(c.dataset.id); this.app.relock(); }));
+    ads.bind(o, {
+      backup: () => { this.clear(); ads.hideAll(); b.respawn(b.lineup[0], true); this.app.relock(); },
+      airstrike: (btn) => { b.freeStrikes.air++; b.adAirGranted = true; btn.textContent = '✔ FREE AIR STRIKE READY [E]'; audio.coin(); },
     });
     const sp = $('#rsSpec', o);
     if (sp) sp.addEventListener('click', () => { this.clear(); b.spectate(); this.spectateBar(b); });
@@ -87,9 +87,15 @@ export class Screens {
     const o = this.overlay(`
       <h2>PAUSED</h2>
       <button class="btn gold" id="psResume">RESUME</button>
+      ${this.app.battle && this.app.battle.mode.skip && this.app.battle.mode.step < 9 ? '<button class="btn blue" id="psSkip">SKIP TUTORIAL ⏭</button>' : ''}
+      ${this.app.battle && !this.app.battle.adArtyGranted && !this.app.battle.mode.noAbilities ? ads.btn('arty', '💣 FREE ARTILLERY STRIKE', 'gold') : ''}
       <button class="btn" id="psSettings">SETTINGS</button>
       <button class="btn" id="psControls">CONTROLS</button>
       <button class="btn red" id="psLeave">LEAVE BATTLE</button>`, 'pause');
+    ads.showBanner('bottom');
+    const sk = $('#psSkip', o);
+    if (sk) sk.addEventListener('click', () => { this.app.battle.mode.skip(); this.app.resume(); });
+    ads.bind(o, { arty: (btn) => { const bt = this.app.battle; bt.freeStrikes.arty++; bt.adArtyGranted = true; btn.textContent = '✔ FREE BARRAGE READY [Q]'; audio.coin(); } });
     $('#psResume', o).addEventListener('click', () => this.app.resume());
     $('#psSettings', o).addEventListener('click', () => this.showSettings());
     $('#psControls', o).addEventListener('click', () => this.showControls());
@@ -113,15 +119,18 @@ export class Screens {
       <div class="setting"><span>Invert Y axis</span><input type="checkbox" id="stInv" ${s.invertY ? 'checked' : ''}></div>
       <div class="setting"><span>Sound volume</span><input type="range" id="stVol" min="0" max="1" step="0.05" value="${s.vol}"></div>
       <div class="setting"><span>Music volume</span><input type="range" id="stMus" min="0" max="1" step="0.05" value="${s.music}"></div>
+      <div class="setting"><span>Interface size</span><select id="stUi"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option></select></div>
       <div class="setting"><span>Graphics quality</span><select id="stQ"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></div>
       <div class="setting"><span>Show FPS</span><input type="checkbox" id="stFps" ${s.fps ? 'checked' : ''}></div>
       <div class="row" style="margin-top:14px"><button class="btn red small" id="stReset">RESET PROGRESS</button><button class="btn gold" id="stOk">DONE</button></div>
       <p style="font-size:11px">Quality changes apply from the next battle.</p>`);
     $('#stQ', m).value = s.quality;
+    $('#stUi', m).value = s.uiSize || 'normal';
     const apply = () => {
       s.sens = parseFloat($('#stSens', m).value); s.invertY = $('#stInv', m).checked;
       s.vol = parseFloat($('#stVol', m).value); s.music = parseFloat($('#stMus', m).value);
       s.quality = $('#stQ', m).value; s.fps = $('#stFps', m).checked;
+      s.uiSize = $('#stUi', m).value; this.app.resize();
       audio.setVolume(s.vol); audio.setMusicVolume(s.music);
       if (this.app.battle) { this.app.battle.camCtl.sens = s.sens; this.app.battle.camCtl.invertY = s.invertY; }
       this.app.fpsEl.style.display = s.fps ? '' : 'none';
@@ -173,7 +182,7 @@ export class Screens {
           ${ups.map((u) => `<div class="lvlup">⭐ LEVEL ${u.level}! +${fmtNum(u.cr)} CR · +${fmtNum(u.rp)} RP${u.crate ? ' · +📦' : ''}</div>`).join('')}
           ${nextHtml}
           <div class="row res-btns">
-            <button class="btn gold ad" id="rsDouble">DOUBLE REWARDS</button>
+            ${ads.btn('double', 'DOUBLE REWARDS', 'gold')}
             <button class="btn green" id="rsCont">CONTINUE ▶</button>
           </div>
         </div>
@@ -193,18 +202,14 @@ export class Screens {
       bar.style.width = pct + '%';
       $('#resNextTxt', o).textContent = d.rp >= next.cost.rp ? `Ready to research! (${fmtNum(next.cost.rp)} RP)` : `${fmtNum(d.rp)} / ${fmtNum(next.cost.rp)} RP`;
     }, 600);
-    const dbl = $('#rsDouble', o);
-    dbl.addEventListener('click', async () => {
-      dbl.disabled = true;
-      const ok = await this.app.rewarded();
-      if (ok) {
-        profile.addCredits(res.credits); profile.addRP(res.rp); profile.save();
-        res.credits *= 2; res.rp *= 2;
-        count('rwCr', res.credits, 700); count('rwRp', res.rp, 700); audio.levelUp();
-        dbl.textContent = 'DOUBLED!';
-      } else { dbl.textContent = 'AD UNAVAILABLE'; }
-    });
-    $('#rsCont', o).addEventListener('click', () => onContinue());
+    ads.bind(o, { double: (btn) => {
+      profile.addCredits(res.credits); profile.addRP(res.rp);
+      res.credits *= 2; res.rp *= 2;
+      count('rwCr', res.credits, 700); count('rwRp', res.rp, 700); audio.levelUp();
+      btn.textContent = 'DOUBLED!';
+    } });
+    ads.showBanner('bottom');
+    $('#rsCont', o).addEventListener('click', () => { ads.hideBanner('bottom'); onContinue(); });
   }
 
   confetti() {
@@ -237,7 +242,7 @@ export class Screens {
       const locked = Object.keys(CAMOS).filter((k) => CAMOS[k].cost > 0 && k !== 'gold');
       reward = { camo: locked[Math.floor(Math.random() * locked.length)] };
     }
-    const m = this.modal(`<h2>SUPPLY CRATE</h2><div class="crate-stage" id="crStage"><div class="crate">📦</div></div><div class="row"><button class="btn gold" id="crOk" style="visibility:hidden">AWESOME!</button></div>`);
+    const m = this.modal(`<h2>SUPPLY CRATE</h2><div class="crate-stage" id="crStage"><div class="crate">📦</div></div><div class="row" id="crRow" style="visibility:hidden">${ads.btn('crate2', 'DOUBLE IT!', 'blue')}<button class="btn gold" id="crOk">AWESOME!</button></div>`);
     const tick = setInterval(() => audio.tick(), 90);
     setTimeout(() => {
       clearInterval(tick);
@@ -255,9 +260,39 @@ export class Screens {
       profile.save();
       $('#crStage', m).innerHTML = `<div class="burst"></div><div class="crate-reward">${txt}</div>`;
       audio.levelUp();
-      $('#crOk', m).style.visibility = 'visible';
+      $('#crRow', m).style.visibility = 'visible';
     }, 1500);
-    $('#crOk', m).addEventListener('click', () => { m.remove(); onDone && onDone(); });
+    ads.bind(m, { crate2: (btn) => {
+      if (reward.cr) profile.addCredits(reward.cr);
+      else if (reward.rp) profile.addRP(reward.rp);
+      else if (reward.booster) d.booster += reward.booster;
+      else profile.addCredits(3000);
+      btn.textContent = '✔ DOUBLED!'; audio.levelUp();
+    } });
+    $('#crOk', m).addEventListener('click', () => { m.remove(); onDone && onDone(); this.app.midgame('crate'); });
+  }
+
+  // Supply depot: free rewards for watching an ad
+  supplyDepot(onDone) {
+    const d = profile.d;
+    const amt = ads.depotAmounts();
+    const card = (icon, title, sub, btn) => `<div class="offer"><div class="of-ic">${icon}</div><b>${title}</b><small>${sub}</small>${btn}</div>`;
+    const m = this.modal(`<h2>🎁 SUPPLY DEPOT</h2><p>Watch a short ad to grab free supplies. Offers refill over time.</p>
+      <div class="offers">
+        ${card('🪙', `+${fmtNum(amt.cr)} CR`, 'Credits to buy tanks', ads.btn('credits', 'GET'))}
+        ${card('🔬', `+${fmtNum(amt.rp)} RP`, 'Research points', ads.btn('rp', 'GET'))}
+        ${card('⚡', 'x2 RP BOOST', 'For your next 3 battles', ads.btn('booster', 'GET'))}
+        ${card('📦', 'SUPPLY CRATE', 'Credits, RP, boosts or camo', ads.btn('crate', 'GET'))}
+      </div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="dpClose">CLOSE</button></div>`);
+    $('#dpClose', m).addEventListener('click', () => { m.remove(); onDone && onDone(); });
+    const done = (btn, txt) => { btn.textContent = txt; audio.levelUp(); };
+    ads.bind(m, {
+      credits: (b) => { profile.addCredits(amt.cr); done(b, '✔ ADDED'); },
+      rp: (b) => { profile.addRP(amt.rp); done(b, '✔ ADDED'); },
+      booster: (b) => { d.booster += 3; done(b, '✔ ACTIVE'); },
+      crate: () => { d.crates++; m.remove(); this.openCrate(onDone); },
+    });
   }
 
   loginReward(onDone) {
@@ -266,10 +301,12 @@ export class Screens {
     const cr = 1000 + Math.min(day, 7) * 500;
     const crate = day % 3 === 0 ? 1 : 0;
     const days = [1, 2, 3, 4, 5, 6, 7].map((i) => `<div style="flex:1;padding:6px;border-radius:10px;border:3px solid var(--ink);background:${i <= Math.min(day, 7) ? 'rgba(255,211,77,0.3)' : 'rgba(0,0,0,0.3)'}"><small>DAY ${i}</small><div style="font-family:var(--head);color:var(--gold)">${fmtNum(1000 + i * 500)}</div></div>`).join('');
-    const m = this.modal(`<h2>DAILY SUPPLY DROP</h2><p>Login streak: <b style="color:var(--gold)">${day} day${day > 1 ? 's' : ''}</b></p><div class="row" style="flex-wrap:nowrap;gap:4px">${days}</div><div class="crate-reward" style="margin:12px 0;color:var(--gold)">+${fmtNum(cr)} CR${crate ? ' +📦' : ''}</div><div class="row"><button class="btn gold" id="lgOk">CLAIM</button></div>`);
-    $('#lgOk', m).addEventListener('click', () => {
-      profile.addCredits(cr); d.crates += crate; d.login.pending = false; profile.save();
+    const m = this.modal(`<h2>DAILY SUPPLY DROP</h2><p>Login streak: <b style="color:var(--gold)">${day} day${day > 1 ? 's' : ''}</b></p><div class="row" style="flex-wrap:nowrap;gap:4px">${days}</div><div class="crate-reward" style="margin:12px 0;color:var(--gold)">+${fmtNum(cr)} CR${crate ? ' +📦' : ''}</div><div class="row">${ads.btn('login2', `CLAIM x2 (+${fmtNum(cr * 2)})`, 'blue')}<button class="btn gold" id="lgOk">CLAIM</button></div>`);
+    const claim = (mult) => {
+      profile.addCredits(cr * mult); d.crates += crate; d.login.pending = false; profile.save();
       audio.coin(); m.remove(); onDone && onDone();
-    });
+    };
+    $('#lgOk', m).addEventListener('click', () => claim(1));
+    ads.bind(m, { login2: () => claim(2) });
   }
 }
