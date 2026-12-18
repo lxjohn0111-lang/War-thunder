@@ -5,3 +5,4 @@ dist/
 
 # keep the CrazyGames upload package
 !crazygames-upload/*.zip
+dist-artifact/
