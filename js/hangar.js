@@ -45,6 +45,7 @@ export class Hangar {
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 50 });
     sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.035; // no self-shadow acne crawling over the turning tank
     s.add(sun);
     // ground
     const ground = new THREE.Mesh(new THREE.CircleGeometry(80, 48), toon(0x86c552));
@@ -55,10 +56,10 @@ export class Hangar {
     pad.position.y = 0.15; pad.receiveShadow = true; s.add(pad);
     withOutline(pad, 0.05);
     this.turntable = new THREE.Group();
-    const tt = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 0.18, 40), toon(0x55606e));
+    const tt = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.4, 0.18, 96), toon(0x55606e));
     tt.position.y = 0.39; tt.receiveShadow = true; this.turntable.add(tt);
-    const stripes = new THREE.Mesh(new THREE.RingGeometry(5.0, 5.35, 40, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d }));
-    stripes.rotation.x = -Math.PI / 2; stripes.position.y = 0.49; this.turntable.add(stripes);
+    const stripes = new THREE.Mesh(new THREE.RingGeometry(5.0, 5.35, 128, 1), new THREE.MeshBasicMaterial({ color: 0xffd34d }));
+    stripes.rotation.x = -Math.PI / 2; stripes.position.y = 0.495; // smooth ring: no shimmering edge while it turns this.turntable.add(stripes);
     s.add(this.turntable);
     // props
     const rng = makeRng(42);
@@ -186,8 +187,8 @@ export class Hangar {
         <div class="m-tabs">
           ${[['hangar', 'HANGAR', '🏠'], ['research', 'RESEARCH', '🔬'], ['mods', 'UPGRADES', '⚙️'], ['camo', 'CAMO', '🎨'], ['missions', 'MISSIONS', '🎖️'], ['profile', 'PROFILE', '👤']].map(([k, n, ic]) => `<button class="m-tab ${this.view === k ? 'on' : ''}" data-v="${k}" title="${n}"><i>${ic}</i><span>${n}</span>${(k === 'missions' && dailyDot) || (k === 'research' && researchDot) ? '<span class="dot"></span>' : ''}</button>`).join('')}
         </div>
-        <div class="m-spacer"></div>
-        <div class="m-lvl"><div class="badge">${d.level}</div><div class="m-xp"><small>COMMANDER</small><div class="xpbar"><div style="width:${clamp(d.xp / lvlNeed * 100, 0, 100)}%"></div></div><small>${fmtNum(d.xp)} / ${fmtNum(lvlNeed)} XP</small></div></div>
+        <div class="m-ad" id="mAdSlot"></div>
+        <div class="m-lvl" title="Commander level ${d.level} · ${fmtNum(d.xp)} / ${fmtNum(lvlNeed)} XP"><div class="badge" style="--xp:${clamp(d.xp / lvlNeed * 100, 0, 100).toFixed(1)}%"><b>${d.level}</b></div><small>${Math.floor(clamp(d.xp / lvlNeed * 100, 0, 100))}%</small></div>
         <div class="m-cur cr">🪙 ${fmtNum(d.credits)}</div>
         <div class="m-cur rp">🔬 ${fmtNum(d.rp)}</div>
         <button class="m-icon gift" id="mDepot" title="Free rewards">🎁${ads.anyDepotReady() ? '<span class="cnt">FREE</span>' : ''}</button>
@@ -200,8 +201,6 @@ export class Hangar {
     $('#mDepot', this.root).addEventListener('click', () => { audio.click(); this.app.screens.supplyDepot(() => this.render()); });
     $('#mSettings', this.root).addEventListener('click', () => { audio.click(); this.app.screens.showSettings(); });
     const v = $('#mView', this.root);
-    // banner only on the hangar view, where it sits between the side columns
-    if (this.view === 'hangar' && this.active) ads.showBanner('top'); else ads.hideBanner('top');
     if (this.view === 'hangar') this.renderHangar(v);
     else if (this.view === 'research') this.renderResearch(v);
     else if (this.view === 'mods') this.renderMods(v);
@@ -209,6 +208,8 @@ export class Hangar {
     else if (this.view === 'missions') this.renderMissions(v);
     else if (this.view === 'profile') this.renderProfile(v);
     $$('button', this.root).forEach((b) => b.addEventListener('mouseenter', () => audio.hover()));
+    // one banner in the middle of the top bar: same spot on every menu tab, so it stays up while browsing
+    if (this.active) ads.showBanner('top'); else ads.hideBanner('top');
   }
 
   nationTabs(onPick) {
@@ -410,7 +411,6 @@ export class Hangar {
       if (profile.buy(id)) {
         close(); audio.levelUp(); SDK.happytime(); this.app.screens.confetti();
         this.toastBig(`${x.name} PURCHASED!`);
-        setTimeout(() => this.app.midgame('purchase'), 1800);
         if (VEHICLES[id]) { this.setVehicle(id); }
         this.render();
       }
@@ -502,7 +502,7 @@ export class Hangar {
       if (sel.kind === 'tutorial') this.app.startBattle({ mode: 'tutorial', map: 'clover', lineup: lu, nation: d.nation, opId: sel.id });
       else this.app.startBattle({ mode: 'op', opId: sel.id, map: sel.map, lineup: lu, nation: d.nation });
     });
-    $$('[data-claim]', v).forEach((b) => b.addEventListener('click', () => { const r = profile.claimDaily(parseInt(b.dataset.claim, 10)); if (r) { audio.levelUp(); this.toastBig(`+${fmtNum(r.cr)} CR · +${fmtNum(r.rp)} RP · +📦`); this.render(); setTimeout(() => this.app.midgame('daily'), 1500); } }));
+    $$('[data-claim]', v).forEach((b) => b.addEventListener('click', () => { const r = profile.claimDaily(parseInt(b.dataset.claim, 10)); if (r) { audio.levelUp(); this.toastBig(`+${fmtNum(r.cr)} CR · +${fmtNum(r.rp)} RP · +📦`); this.render(); } }));
     ads.bind(v, { daily2: (b) => { const r = profile.claimDaily(parseInt(b.dataset.i, 10)); if (r) { profile.addCredits(r.cr); profile.addRP(r.rp); audio.levelUp(); this.toastBig(`x2! +${fmtNum(r.cr * 2)} CR · +${fmtNum(r.rp * 2)} RP · +📦`); this.render(); } } });
   }
 

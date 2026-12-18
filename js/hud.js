@@ -24,6 +24,7 @@ export class HUD {
       </div>
       <div id="objective" class="objective hidden"></div>
       <div id="killfeed"></div>
+      <button id="pauseChip" title="Pause (P)"><span class="k">P</span> PAUSE</button>
       <div id="announce"><div class="an-main"></div><div class="an-sub"></div></div>
       <div id="medals"></div>
       <div id="crosshair">
@@ -79,6 +80,7 @@ export class HUD {
     this.lastAmmoKey = '';
     $('.tu-skip', root).addEventListener('click', () => this.onSkipTutorial && this.onSkipTutorial());
     $('.tu-next', root).addEventListener('click', () => this.onSkipStep && this.onSkipStep());
+    $('#pauseChip', root).addEventListener('click', () => this.onPause && this.onPause());
   }
 
   show(v) { this.root.style.display = v ? '' : 'none'; }
@@ -326,6 +328,15 @@ export class HUD {
       c.style.strokeDasharray = `${p * 106.8} 200`;
       c.style.stroke = z.progress > 0 ? '#3fa9ff' : '#ff4a3d';
       z.chip.className = 'zone ' + (z.owner === 0 ? 'ally' : z.owner === 1 ? 'enemy' : '') + (z.contested ? ' contested' : '') + (z.locked ? ' locked' : '');
+    }
+    // centre-screen hints (artillery aim, AIR STRIKE banner...) sit below the tutorial card
+    this.tuMeasureT = (this.tuMeasureT || 0) - dt;
+    if (this.tuMeasureT <= 0) {
+      this.tuMeasureT = 0.2;
+      const t = this.els.tutorial;
+      // the Next step / Skip buttons hang below the card, so they count too
+      const bottom = t.classList.contains('hidden') ? 0 : Math.ceil(Math.max(t.getBoundingClientRect().bottom, $('.tu-btns', t).getBoundingClientRect().bottom));
+      if (bottom !== this.tuBottom) { this.tuBottom = bottom; this.root.style.setProperty('--tu-bottom', bottom + 'px'); }
     }
     // announce/hit text timers
     if (this.hitTextT > 0) { this.hitTextT -= dt; if (this.hitTextT <= 0) this.els.hitText.classList.remove('on'); }

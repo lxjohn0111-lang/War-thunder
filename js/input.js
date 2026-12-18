@@ -128,7 +128,7 @@ class Input {
       const b = $(id, ui);
       b.addEventListener('touchstart', (e) => { this.pressed.add(code); this.touch.tapKeys = this.touch.tapKeys || new Set(); e.preventDefault(); }, { passive: false });
     };
-    tap('#tZoom', 'KeyZoomToggle'); tap('#tAmmo', 'KeyAmmoCycle'); tap('#tRepair', 'KeyF'); tap('#tArty', 'KeyQ'); tap('#tAir', 'KeyE'); tap('#tPause', 'Escape');
+    tap('#tZoom', 'KeyZoomToggle'); tap('#tAmmo', 'KeyAmmoCycle'); tap('#tRepair', 'KeyF'); tap('#tArty', 'KeyQ'); tap('#tAir', 'KeyE'); tap('#tPause', 'KeyP');
   }
   showTouch(v) { if (this.touchUI) this.touchUI.style.display = v ? '' : 'none'; }
 }

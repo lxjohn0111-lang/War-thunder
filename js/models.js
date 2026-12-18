@@ -176,11 +176,12 @@ export function buildTank(def, opts = {}) {
     [zr + 0.25, hullBottom], [zf - 0.45, hullBottom], [zf, hullBottom + hh * 0.42], [zf - gl, top], [zr + 0.15, top], [zr, top - hh * 0.35],
   ];
   pb.add('paint', profileGeo(prof, hullW, 0.07));
-  // fenders over tracks
+  // fenders over tracks. Kept clear of every other surface: the track top ends at th + 0.06
+  // and the wheel hubs at W/2 + 0.08, and coplanar faces z-fight (flicker) on the turntable.
   [-1, 1].forEach((s) => {
-    pb.add('paint', box(trackW + 0.12, 0.08, L * 0.98), [s * (W / 2 - trackW / 2), th + 0.02, 0]);
+    pb.add('paint', box(trackW + 0.2, 0.08, L * 0.98), [s * (W / 2 - trackW / 2 + 0.04), th + 0.055, 0]);
     if (m.skirt) {
-      pb.add('paint', box(0.08, th * 0.55, L * 0.86), [s * (W / 2 + 0.04), th * 0.72, 0]);
+      pb.add('paint', box(0.08, th * 0.55, L * 0.86), [s * (W / 2 + 0.075), th * 0.72, 0]);
     }
   });
   // casemate (TDs)

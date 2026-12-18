@@ -28,7 +28,7 @@ Jump straight into the fight. Every tank has real armour plates, a crew and modu
 - Q: artillery strike
 - E: air strike (fly a plane: mouse to steer, left click guns, right click rockets, Space bombs, J to return)
 - Tab: scoreboard
-- Esc: pause
+- P: pause
 
 **Touch**
 - Left stick: drive
@@ -37,17 +37,13 @@ Jump straight into the fight. Every tank has real armour plates, a crew and modu
 
 ## Ad scenarios (for the CrazyGames submission form)
 
-**Midgame ads.** These are shown only at natural breaks, never during active play:
-- Game over (victory or defeat), before the results screen
-- When the player's tank is destroyed, while the "choose your next vehicle" screen is open
-- Between waves in Endless Assault
-- Before a battle starts (after pressing "To Battle!" or "Play" on a mission)
-- When returning from the results screen to the hangar
-- After opening a supply crate, claiming a daily task, or buying a vehicle
+**Midgame ads.** There are only two moments, both tied to gameplay:
+- When the player enters a battle from the main menu (after pressing "To Battle!" or "Play" on a mission)
+- Automatically when a battle finishes, before the results screen
 
-Ad frequency is controlled by the CrazyGames SDK. The game calls gameplayStop() before the ad and gameplayStart() after it. The game is paused and all audio is muted while an ad plays.
+The game has no ad timer of its own: ad frequency is controlled by the CrazyGames SDK. The game calls gameplayStop() before the ad and gameplayStart() after it. The game is paused and all audio is muted while an ad plays.
 
-**Rewarded ads.** They are always opt-in, with a "▶ AD" badge and a clearly stated reward. A reward is only granted when the ad finishes. If no ad is available the button shows "Ad unavailable" and the game carries on.
+**Rewarded ads.** They are always opt-in, with a video-camera "AD" badge and a clearly stated reward. A reward is only granted when the ad finishes. If no ad is available the button shows "Ad unavailable" and the game carries on.
 1. Double the battle rewards (results screen)
 2. Backup vehicle when the lineup is used up (respawn screen)
 3. Respawn with a free air strike (respawn screen)
@@ -66,8 +62,8 @@ Ad frequency is controlled by the CrazyGames SDK. The game calls gameplayStop() 
 
 Most rewarded ads have a cooldown (2 to 15 minutes) so they can't be spammed.
 
-**Banners** (standard sizes 728x90, 468x60 or 320x50, chosen to fit the screen):
-- The top of the hangar, between the side panels
-- The bottom of the results, respawn and pause screens
+**Banners** (standard sizes 468x60 or 320x50 in the menu, up to 728x90 on the results screen, chosen to fit the screen):
+- Main menu: in the middle of the top bar. It is the same spot on every menu tab, so the banner stays up while the player browses the menus.
+- Results screen, at the bottom
 
-Banners are never shown during active gameplay and are cleared as soon as a battle resumes. They never overlap game UI, since space is reserved for them. They refresh at most once every 60 seconds.
+Banners only appear on screens where the player stays for a while. There are none on the pause menu or the respawn screen, and none during gameplay. They never overlap game UI, since space is reserved for them, and they refresh at most once every 60 seconds.

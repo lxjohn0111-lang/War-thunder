@@ -47,7 +47,7 @@ Upload `iron-rumble-crazygames.zip` in the CrazyGames developer portal. It's abo
 | **Tab** | Scoreboard |
 | **H** | Horn 📯 |
 | **J** | Leave the plane |
-| **Esc** | Pause |
+| **P** | Pause (Esc only frees the mouse: the battle freezes until you click) |
 
 On mobile you get a virtual joystick, a drag-to-aim area and on-screen buttons.
 
@@ -93,9 +93,9 @@ On mobile you get a virtual joystick, a drag-to-aim area and on-screen buttons.
 | `game.loadingStart()` / `loadingStop()` | Around the initial load |
 | `game.gameplayStart()` / `gameplayStop()` | Battle start, pause, results, hangar |
 | `game.happytime()` | Victories and vehicle purchases |
-| `ad.requestAd('midgame')` | Natural breaks: game over (before results), after the player is destroyed, between Endless Assault waves, before each battle, returning to the hangar, after opening a crate, after claiming a daily task and after buying a vehicle. Frequency is controlled by the CrazyGames SDK; the game is paused around each ad (`gameplayStop` / `gameplayStart`). |
+| `ad.requestAd('midgame')` | Two spots: entering a battle from the menu, and automatically when a battle finishes (before the results). There is no client-side timer: frequency is controlled by the CrazyGames SDK. The game is paused around each ad (`gameplayStop` / `gameplayStart`). |
 | `ad.requestAd('rewarded')` | 15 opt-in rewards (`js/ads.js`): double battle rewards, backup vehicle, respawn with a free air strike, free artillery strike (pause menu), free supply crate, double a crate, double the login reward, and Supply Depot credits / RP / x2 RP booster. Also free camo unlocks, free upgrades, RP toward a vehicle, credits toward a vehicle and double daily-task rewards. Each has its own cooldown. |
-| `banner.requestBanner` | Standard sizes (728×90, 468×60, 320×50, picked to fit): a top banner between the hangar columns, and a bottom banner on the results, respawn and pause screens. Never shown during active gameplay, refreshed at most once a minute, and space is reserved so they never cover a menu. |
+| `banner.requestBanner` | Standard sizes (728×90, 468×60, 320×50, picked to fit). One banner in the middle of the menu's top bar, in the same spot on every menu tab so it stays up while browsing, and one at the bottom of the results screen. None on short-lived screens (pause, respawn) and none during gameplay. Refreshed at most once a minute, and space is reserved so they never cover a menu. |
 | `adStarted` / `adFinished` | Game paused and audio muted during ads |
 | `game.settings.muteAudio` + listener | Respected live |
 | `data.getItem` / `setItem` | Cloud save of the profile, mirrored to localStorage |

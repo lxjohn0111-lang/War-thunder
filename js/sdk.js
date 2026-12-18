@@ -13,7 +13,6 @@ class CrazySDK {
     this.env = 'none';
     this.adPlaying = false;
     this.gameplayActive = false;
-    this.lastMidgameAt = -Infinity;
     this.listeners = { adStart: [], adEnd: [], settings: [], auth: [] };
     this.settings = { muteAudio: false, disableChat: false };
     this.user = null;
@@ -80,15 +79,13 @@ class CrazySDK {
   happytime() { this._call(() => this.sdk.game.happytime()); }
 
   // -------------------------------------------------- ads
-  // midgame ads are rate limited (CrazyGames asks for ≥ 3 min spacing)
-  // CrazyGames enforces the real ad frequency on its side, so we request a midgame at
-  // every natural break; this only stops two requests firing for the same break.
-  canShowMidgame() { return this.ready && !this.adPlaying && performance.now() - this.lastMidgameAt > 8000; }
+  // Ad frequency is handled by the CrazyGames SDK itself, so there is no timer here:
+  // we only avoid stacking a second request on top of an ad that is still playing.
+  canShowMidgame() { return this.ready && !this.adPlaying; }
 
   requestMidgame() {
     return new Promise((resolve) => {
       if (!this.canShowMidgame()) return resolve(false);
-      this.lastMidgameAt = performance.now();
       this._ad('midgame', resolve);
     });
   }
@@ -100,11 +97,7 @@ class CrazySDK {
         // Standalone build: grant the reward so the feature still works.
         return resolve(true);
       }
-      this._ad('rewarded', (ok) => {
-        // never follow a rewarded ad straight away with a midgame ad
-        if (ok) this.lastMidgameAt = performance.now();
-        resolve(ok);
-      });
+      this._ad('rewarded', resolve);
     });
   }
 

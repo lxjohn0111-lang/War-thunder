@@ -31,12 +31,16 @@ export class Screens {
   }
 
   // ------------------------------------------------------------ deploy prompt
-  showDeploy(show) {
+  showDeploy(show, resume = false) {
     let d = $('#deploy');
     if (!show) { if (d) d.remove(); return; }
-    if (d) return;
-    d = el('div', '', `<div class="dp-main">${this.app.isTouch ? 'TAP TO FIGHT!' : 'CLICK TO FIGHT!'}</div><div class="dp-sub">${this.app.isTouch ? '' : 'WASD drive · Mouse aim · Click fire · Right-click zoom'}</div>`);
-    d.id = 'deploy';
+    if (d) { if (d.dataset.resume === String(resume)) return; d.remove(); }
+    const k = (t) => `<span class="k">${t}</span>`;
+    const main = resume ? 'CLICK TO RESUME' : this.app.isTouch ? 'TAP TO FIGHT!' : 'CLICK TO FIGHT!';
+    const sub = this.app.isTouch ? '' : resume ? `Paused while the mouse is free · ${k('P')} pause menu`
+      : `${k('WASD')} drive · ${k('Mouse')} aim · ${k('Click')} fire · ${k('Right-click')} zoom · ${k('P')} pause`;
+    d = el('div', '', `<div class="dp-main">${main}</div>${sub ? `<div class="dp-sub">${sub}</div>` : ''}`);
+    d.id = 'deploy'; d.dataset.resume = String(resume);
     document.body.appendChild(d);
   }
 
@@ -60,7 +64,6 @@ export class Screens {
         ${avail.length === 0 ? '<button class="btn" id="rsSpec">SPECTATE</button>' : ''}
         <button class="btn red small" id="rsLeave">LEAVE BATTLE</button>
       </div>`, 'respawn');
-    ads.showBanner('bottom');
     $$('.vcard', o).forEach((c) => c.addEventListener('click', () => { if (c.classList.contains('used')) return; this.clear(); ads.hideAll(); b.respawn(c.dataset.id); this.app.relock(); }));
     ads.bind(o, {
       backup: () => { this.clear(); ads.hideAll(); b.respawn(b.lineup[0], true); this.app.relock(); },
@@ -92,7 +95,6 @@ export class Screens {
       <button class="btn" id="psSettings">SETTINGS</button>
       <button class="btn" id="psControls">CONTROLS</button>
       <button class="btn red" id="psLeave">LEAVE BATTLE</button>`, 'pause');
-    ads.showBanner('bottom');
     const sk = $('#psSkip', o);
     if (sk) sk.addEventListener('click', () => { this.app.resume(); this.app.battle.mode.skipAll(); });
     const st = $('#psStep', o);
@@ -107,7 +109,7 @@ export class Screens {
     const rows = [
       ['W A S D', 'Drive'], ['Mouse', 'Aim turret / camera'], ['Left click', 'Fire (hold to auto-fire)'], ['Right click / Shift', 'Gunner sight'], ['Mouse wheel', 'Zoom'],
       ['1 2 3', 'Select shell type'], ['F', 'Repair / extinguish'], ['G', 'Smoke screen'], ['Q', 'Artillery strike'], ['E', 'Air strike (fly a plane)'], ['C (hold)', 'Free look'],
-      ['Space', 'Brake / drop bombs (plane)'], ['Tab', 'Scoreboard'], ['H', 'Horn!'], ['J', 'Leave plane'], ['Esc', 'Pause'],
+      ['Space', 'Brake / drop bombs (plane)'], ['Tab', 'Scoreboard'], ['H', 'Horn!'], ['J', 'Leave plane'], ['P', 'Pause'],
     ];
     const m = this.modal(`<h2>CONTROLS</h2><div class="ctl-grid">${rows.map(([k, v]) => `<div class="ctl"><span class="k">${k}</span><span>${v}</span></div>`).join('')}</div><div class="row" style="margin-top:12px"><button class="btn gold" id="ctOk">GOT IT</button></div>`);
     $('#ctOk', m).addEventListener('click', () => m.remove());
@@ -271,7 +273,7 @@ export class Screens {
       else profile.addCredits(3000);
       btn.textContent = '✔ DOUBLED!'; audio.levelUp();
     } });
-    $('#crOk', m).addEventListener('click', () => { m.remove(); onDone && onDone(); this.app.midgame('crate'); });
+    $('#crOk', m).addEventListener('click', () => { m.remove(); onDone && onDone(); });
   }
 
   // Supply depot: free rewards for watching an ad

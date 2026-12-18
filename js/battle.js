@@ -599,7 +599,6 @@ export class Battle {
     const playing = (this.state === 'play' || this.state === 'intro') && !this.ended && !this.app.paused;
     // scoreboard
     this.showScoreboard = input.down('Tab') && !this.app.paused;
-    if (input.hit('Escape') && !this.app.paused) this.app.pause();
     if (!playing) return;
     const m = input.mouse;
     const tl = input.touch;

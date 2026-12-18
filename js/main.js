@@ -74,6 +74,7 @@ class App {
 
     this.hud = new HUD($('#hud'));
     this.hud.show(false);
+    this.hud.onPause = () => this.togglePause();
     this.hitcam = new HitCam();
     this.screens = new Screens(this);
     ads.init(this);
@@ -172,7 +173,7 @@ class App {
       Object.assign(curtain.style, { position: 'fixed', inset: 0, zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(circle at 50% 40%, #2c4a6e 0%, #142030 70%)' });
       document.body.appendChild(curtain);
       await nextFrame(); await nextFrame();
-      // break between menus and the next battle
+      // entering gameplay from the menu: the one pre-battle midgame spot
       await this.midgame('battle-start');
     }
     ads.hideAll();
@@ -186,7 +187,7 @@ class App {
     // compile shaders before the first frame to avoid hitches
     try { this.renderer.compile(this.battle.scene, this.camera); } catch (e) { /* ignore */ }
     this.state = 'battle';
-    this.paused = false;
+    this.paused = false; this.lockPaused = false;
     this.updateRotateHint();
     this.hud.show(true);
     input.wantLock = !this.isTouch;
@@ -238,14 +239,14 @@ class App {
     this.screens.showDeploy(false);
     this.state = 'results';
     this.updateRotateHint();
-    // game over is the natural spot for a midgame ad, before the rewards screen
+    // battle finished: auto-launched midgame ad, then the rewards screen
     this.midgame('game-over').then(() => this.screens.showResults(res, () => this.toHangar()));
   }
 
   leaveBattle() {
     const b = this.battle;
     if (!b) return;
-    this.paused = false;
+    this.paused = false; this.lockPaused = false;
     if (!b.ended) { b.ended = true; b.winner = 1; b.endReason = 'You left the battle'; }
     this.endBattle(b.buildResults(true));
   }
@@ -254,7 +255,6 @@ class App {
     this.screens.clear();
     this.screens.showDeploy(false); this.deployPending = false;
     ads.hideAll();
-    await this.midgame('to-hangar');
     if (this.battle) { this.battle.dispose(); this.battle = null; }
     this.hud.show(false);
     if (!this.hangar) this.hangar = new Hangar(this);
@@ -267,25 +267,46 @@ class App {
     this.expectUnlock = true;
     if (b.mode.autoRespawn) { b.respawn(b.lineup[0]); this.relock(); return; }
     this.screens.showRespawn(b);
-    this.midgame('respawn'); // the player is out of action: natural break
   }
 
   // ------------------------------------------------------------ pause & lock
   onLockChange(locked) {
-    if (locked) { this.screens.showDeploy(false); this.deployPending = false; return; }
+    if (locked) {
+      this.screens.showDeploy(false); this.deployPending = false;
+      if (this.lockPaused) {
+        // the click that grabbed the mouse back shouldn't also fire the gun
+        this.lockPaused = false; this.paused = false;
+        input.mouse.left = input.mouse.leftPressed = false;
+        SDK.gameplayStart();
+      }
+      return;
+    }
     if (this.expectUnlock) { this.expectUnlock = false; return; }
-    if (this.state === 'battle' && this.battle && !this.battle.ended && !this.paused && this.battle.state !== 'dead') this.pause();
+    // the mouse was released (Esc leaves pointer lock / fullscreen in browsers): freeze the
+    // battle and ask for a click; the pause menu itself is on P
+    if (this.canPause() && !this.paused) this.lockPause();
+  }
+  canPause() { return this.state === 'battle' && this.battle && !this.battle.ended && (this.battle.state === 'play' || this.battle.state === 'intro'); }
+  lockPause() {
+    this.paused = true; this.lockPaused = true;
+    SDK.gameplayStop();
+    this.screens.showDeploy(true, true);
+  }
+  togglePause() {
+    if (!this.canPause()) return;
+    if (this.paused && !this.lockPaused) this.resume(); else this.pause();
   }
   pause() {
-    if (this.paused || this.state !== 'battle') return;
+    if (this.state !== 'battle' || (this.paused && !this.lockPaused)) return;
+    this.lockPaused = false;
+    this.screens.showDeploy(false); this.deployPending = false;
     this.paused = true;
-    this.expectUnlock = true;
-    input.unlock();
+    if (input.locked) { this.expectUnlock = true; input.unlock(); }
     SDK.gameplayStop();
     this.screens.showPause();
   }
   resume() {
-    this.paused = false;
+    this.paused = false; this.lockPaused = false;
     this.screens.clear();
     ads.hideAll();
     SDK.gameplayStart();
@@ -368,6 +389,7 @@ class App {
     this.frames++; this.fpsT += dt;
     if (this.fpsT > 0.5) { this.fpsEl.textContent = `${Math.round(this.frames / this.fpsT)} FPS`; this.frames = 0; this.fpsT = 0; }
     if (this.adPause) { input.endFrame(); return; }
+    if (input.hit('KeyP') && !document.querySelector('#screens .overlay .panel:not(.pause)')) this.togglePause();
     // deploy prompt dismissal on touch / first click
     if (this.deployPending && (input.locked || (input.fallback && input.mouse.leftPressed) || (this.isTouch && (input.touch.fire || input.touch.move.x || input.touch.move.y || input.touch.look.dx)))) { this.deployPending = false; this.screens.showDeploy(false); }
     const r = this.renderer;
